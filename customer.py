@@ -201,6 +201,21 @@ def open_auth_modal(default_mode="login"):
                         st.query_params["name"] = st.session_state.cust_name
                         st.rerun()
 
+        st.markdown("<div style='text-align:center; color:#757575; font-size:12px; margin:8px 0 4px 0;'>Or, login with</div>", unsafe_allow_html=True)
+        g_c, f_c = st.columns(2)
+        with g_c:
+            if st.button("🇬 Google", key="oauth_google_btn", use_container_width=True):
+                try:
+                    st.login("google")
+                except Exception:
+                    st.info("⚙️ Google OAuth coming soon! Use Phone or Password login.")
+        with f_c:
+            if st.button("🇫 Facebook", key="oauth_fb_btn", use_container_width=True):
+                try:
+                    st.login("facebook")
+                except Exception:
+                    st.info("⚙️ Facebook OAuth coming soon! Use Phone or Password login.")
+
 data_map = fetch_all_parallel(["Settings", "Products", "PaymentMethods", "Vouchers", "Wishlist", "Reviews"])
 settings_dict = {get_val(item, "Key"): get_val(item, "Value") for item in data_map["Settings"] if get_val(item, "Key")}
 
