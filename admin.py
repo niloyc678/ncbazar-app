@@ -7,21 +7,33 @@ import links
 # 1. Operation Admin Page Setup
 st.set_page_config(page_title="NcBazar Admin Panel - Verification & Operations", page_icon="🛡️", layout="wide")
 
-# 2. Google Apps Script URL (links.py theke asche)
+# 2. Google Apps Script URL
 API_URL = links.sheetsLink
 
-# 3. Safe CSS Load (File na thakleo app crash korbe na)
+# 3. Safe CSS Load + Guaranteed Header Banner Style
 try:
     with open("style.css") as f:
         st.markdown(f"<style>{f.read()}</style>", unsafe_allow_html=True)
 except FileNotFoundError:
     pass
 
-# Google Sheet theke data anar function
+st.markdown("""
+<style>
+.nc-header-box {
+    background: linear-gradient(90deg, #F85606 0%, #FF7833 100%);
+    padding: 16px 22px;
+    border-radius: 10px;
+    margin-bottom: 12px;
+    box-shadow: 0 3px 10px rgba(248, 86, 6, 0.2);
+}
+</style>
+""", unsafe_allow_html=True)
+
+# Google Sheet theke data anar function (Timeout 25s kora hoyeche jate boro image thakleo load hoy)
 @st.cache_data(ttl=60, show_spinner=False)
 def fetch_sheet(sheet_name):
     try:
-        res = requests.get(f"{API_URL}?sheet={sheet_name}", timeout=10)
+        res = requests.get(f"{API_URL}?sheet={sheet_name}", timeout=25)
         if res.status_code == 200:
             data = res.json()
             if isinstance(data, list):
@@ -39,13 +51,13 @@ def fetch_all_parallel(sheet_list):
 # Google Sheet-e data update korar function
 def post_live_data(payload):
     try:
-        res = requests.post(API_URL, data=json.dumps(payload), timeout=10)
+        res = requests.post(API_URL, data=json.dumps(payload), timeout=15)
         st.cache_data.clear()
         return res.status_code == 200
     except Exception:
         return False
 
-# 4. Persistent Admin Login (Safe & Debug-Friendly)
+# 4. Persistent Admin Login
 if "op_admin_user" not in st.session_state:
     st.session_state.op_admin_user = st.query_params.get("a_user")
 
@@ -84,7 +96,7 @@ if not st.session_state.op_admin_user:
 # 5. Admin Header + Sync Live Button
 h1, h2, h3 = st.columns([4.8, 1.1, 1.1])
 with h1:
-    st.markdown(f'<div class="nc-header-box"><h2 style="color:white; margin:0;">🛡️ NcBazar Operations & Verification Admin</h2><p style="color:#FFF3EC; margin:4px 0 0 0;">Moderator: <b>{st.session_state.op_admin_user}</b> | Approve Sellers, Check Products & Manage Deliveries</p></div>', unsafe_allow_html=True)
+    st.markdown(f'<div class="nc-header-box"><h2 style="color:white; margin:0;">🛡️ NcBazar Operations & Verification Admin</h2><p style="color:#FFF3EC; margin:4px 0 0 0;">Moderator: <b>{st.session_state.op_admin_user}</b> | Approve Sellers, Products, Orders, Vouchers & Delivery</p></div>', unsafe_allow_html=True)
 with h2:
     st.write("")
     if st.button("🔄 Sync Live", type="primary", use_container_width=True):
@@ -97,25 +109,32 @@ with h3:
         st.query_params.clear()
         st.rerun()
 
-# 6. Fast Parallel Load
-data_map = fetch_all_parallel(["Settings", "Users", "Products", "Orders"])
+# 6. Fast Parallel Load (Vouchers shoho load kora hocche)
+with st.spinner("⏳ Loading live data from Google Sheet..."):
+    data_map = fetch_all_parallel(["Settings", "Users", "Products", "Orders", "Vouchers"])
+
 settings_data = data_map["Settings"]
 users_data = data_map["Users"]
 products_data = data_map["Products"]
 orders_data = data_map["Orders"]
+vouchers_data = data_map["Vouchers"]
 
 settings_dict = {str(item["Key"]): str(item["Value"]) for item in settings_data if "Key" in item}
 curr = settings_dict.get("currency", "Rs.")
 
 pending_sellers = [u for u in users_data if str(u.get("Role", "")).strip() == "Seller" and str(u.get("Status", "")).strip() == "Pending"]
-pending_prods = [p for p in products_data if str(p.get("Status", "")).strip() == "Pending"]
+pending_prods = [p for p in products_data if str(p.get("Status", "")).strip().lower() == "pending"]
 
-tab1, tab2, tab3 = st.tabs([
+# 5-ta Tab: Seller, Product, Order, Vouchers, Delivery Rules
+tab1, tab2, tab3, tab_vouch, tab_del = st.tabs([
     f"🏪 Seller Verifications ({len(pending_sellers)})",
     f"📦 Product Approvals ({len(pending_prods)})",
-    f"🚚 Order Delivery Control ({len(orders_data)})"
+    f"🚚 Order Delivery Control ({len(orders_data)})",
+    "🎟️ Vouchers",
+    "🚚 Delivery Rules"
 ])
 
+# --- TAB 1: SELLER VERIFICATIONS ---
 with tab1:
     st.subheader("🏪 New Seller Applications")
     if len(pending_sellers) == 0:
@@ -135,6 +154,7 @@ with tab1:
                         post_live_data({"sheet": "Users", "action": "updateCell", "rowIndex": s["_rowIndex"], "colIndex": 5, "value": "Blocked"})
                         st.rerun()
 
+# --- TAB 2: PRODUCT APPROVALS ---
 with tab2:
     st.subheader("📦 Seller Products Waiting for Quality Check")
     if len(pending_prods) == 0:
@@ -159,6 +179,7 @@ with tab2:
                         post_live_data({"sheet": "Products", "action": "updateCell", "rowIndex": p["_rowIndex"], "colIndex": 10, "value": "Rejected"})
                         st.rerun()
 
+# --- TAB 3: ORDER DELIVERY CONTROL ---
 with tab3:
     st.subheader("🚚 Customer Orders & Delivery Status")
     if len(orders_data) == 0:
@@ -179,3 +200,58 @@ with tab3:
                     if new_st != cur_st:
                         post_live_data({"sheet": "Orders", "action": "updateCell", "rowIndex": o["_rowIndex"], "colIndex": 9, "value": new_st})
                         st.rerun()
+
+# --- TAB 4: VOUCHERS (Master Theke Ana Hoyeche) ---
+with tab_vouch:
+    st.subheader("🎟️ Create & Manage NcBazar Promo Vouchers")
+    vc1, vc2 = st.columns([1.5, 2.5])
+    with vc1:
+        with st.container(border=True):
+            st.markdown("### ➕ New Voucher Code")
+            with st.form("add_voucher_form", clear_on_submit=True):
+                v_code = st.text_input("Voucher Code *", placeholder="e.g., NCBAZAR100")
+                v_disc = st.number_input(f"Discount Amount ({curr}) *", min_value=1, value=100, step=10)
+                v_min = st.number_input(f"Minimum Order ({curr}) *", min_value=0, value=500, step=50)
+                if st.form_submit_button("💾 Create Voucher", type="primary", use_container_width=True):
+                    if v_code.strip():
+                        post_live_data({"sheet": "Vouchers", "action": "add", "row": [v_code.strip().upper(), str(v_disc), str(v_min), "Active"]})
+                        st.success(f"🎉 Voucher `{v_code.strip().upper()}` created!")
+                        st.rerun()
+    with vc2:
+        with st.container(border=True):
+            st.markdown("### 📋 Active Vouchers")
+            if len(vouchers_data) == 0:
+                st.info("No vouchers created yet.")
+            else:
+                for v in vouchers_data:
+                    c1, c2, c3, c4 = st.columns([2, 2, 2, 1])
+                    c1.write(f"🎟️ **`{v.get('Code')}`**")
+                    c2.write(f"Off: **{curr} {v.get('Discount')}**")
+                    c3.write(f"Min: {curr} {v.get('MinOrder')}")
+                    if c4.button("🗑️", key=f"del_v_{v['_rowIndex']}"):
+                        post_live_data({"sheet": "Vouchers", "action": "deleteRow", "rowIndex": v["_rowIndex"]})
+                        st.rerun()
+
+# --- TAB 5: DELIVERY RULES (Master Theke Ana Hoyeche) ---
+with tab_del:
+    with st.container(border=True):
+        st.subheader("🚚 Store Delivery Charge & Free Shipping Rules")
+        del_charge_row = next((s for s in settings_data if str(s.get("Key")) == "delivery_charge"), None)
+        free_lim_row = next((s for s in settings_data if str(s.get("Key")) == "free_delivery_limit"), None)
+        cur_del = int(float(del_charge_row["Value"])) if del_charge_row else 120
+        cur_free = int(float(free_lim_row["Value"])) if free_lim_row else 2000
+        with st.form("delivery_settings_form"):
+            d1, d2 = st.columns(2)
+            new_del_charge = d1.number_input(f"Standard Delivery Charge ({curr})", min_value=0, value=cur_del, step=10)
+            new_free_limit = d2.number_input(f"Minimum Order for FREE Delivery ({curr})", min_value=0, value=cur_free, step=100)
+            if st.form_submit_button("💾 Save Delivery Settings", type="primary", use_container_width=True):
+                if del_charge_row:
+                    post_live_data({"sheet": "Settings", "action": "updateCell", "rowIndex": del_charge_row["_rowIndex"], "colIndex": 2, "value": str(new_del_charge)})
+                else:
+                    post_live_data({"sheet": "Settings", "action": "add", "row": ["delivery_charge", str(new_del_charge)]})
+                if free_lim_row:
+                    post_live_data({"sheet": "Settings", "action": "updateCell", "rowIndex": free_lim_row["_rowIndex"], "colIndex": 2, "value": str(new_free_limit)})
+                else:
+                    post_live_data({"sheet": "Settings", "action": "add", "row": ["free_delivery_limit", str(new_free_limit)]})
+                st.success("✅ Delivery settings updated!")
+                st.rerun()

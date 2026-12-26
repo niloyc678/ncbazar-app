@@ -11,45 +11,54 @@ import links
 # 1. Master Admin Page Setup
 st.set_page_config(page_title="NcBazar Master Admin HQ", page_icon="👑", layout="wide")
 
-# 2. Google Apps Script URL (links.py theke asche)
+# 2. Google Apps Script URL
 API_URL = links.sheetsLink
 
-# 3. Shared Daraz CSS load kora
+# 3. Safe CSS Load + Guaranteed Header Banner Style
 try:
     with open("style.css") as f:
         st.markdown(f"<style>{f.read()}</style>", unsafe_allow_html=True)
 except FileNotFoundError:
     pass
 
-# Google Sheet theke data anar function
+st.markdown("""
+<style>
+.nc-header-box {
+    background: linear-gradient(90deg, #F85606 0%, #FF7833 100%);
+    padding: 16px 22px;
+    border-radius: 10px;
+    margin-bottom: 12px;
+    box-shadow: 0 3px 10px rgba(248, 86, 6, 0.2);
+}
+</style>
+""", unsafe_allow_html=True)
+
+# Google Sheet theke data anar function (25s timeout)
 @st.cache_data(ttl=60, show_spinner=False)
 def fetch_sheet(sheet_name):
     try:
-        res = requests.get(f"{API_URL}?sheet={sheet_name}", timeout=10)
+        res = requests.get(f"{API_URL}?sheet={sheet_name}", timeout=25)
         if res.status_code == 200:
             data = res.json()
             if isinstance(data, list):
                 return data
-    except Exception as e:
-        st.session_state["last_api_error"] = str(e)
+    except Exception:
+        pass
     return []
 
-# Shob sheet ekshathe fast load korar function
 def fetch_all_parallel(sheet_list):
     with ThreadPoolExecutor(max_workers=len(sheet_list)) as executor:
         results = list(executor.map(fetch_sheet, sheet_list))
     return dict(zip(sheet_list, results))
 
-# Google Sheet-e data pathano/update korar function
 def post_live_data(payload):
     try:
-        res = requests.post(API_URL, data=json.dumps(payload), timeout=10)
+        res = requests.post(API_URL, data=json.dumps(payload), timeout=15)
         st.cache_data.clear()
         return res.status_code == 200
     except Exception:
         return False
 
-# QR Code image choto kore Base64 banano
 def process_qr_image(uploaded_file):
     img = Image.open(uploaded_file)
     if img.mode in ("RGBA", "P"):
@@ -60,7 +69,7 @@ def process_qr_image(uploaded_file):
     b64_str = base64.b64encode(buf.getvalue()).decode("utf-8")
     return f"data:image/jpeg;base64,{b64_str}"
 
-# 4. Persistent Master Admin Login (Safe & Debug-Friendly)
+# 4. Persistent Master Admin Login
 if "master_logged_in" not in st.session_state:
     st.session_state.master_logged_in = (st.query_params.get("m_auth") == "1")
 
@@ -75,12 +84,11 @@ if not st.session_state.master_logged_in:
                 if st.form_submit_button("🔐 Login to Master HQ", type="primary", use_container_width=True):
                     st.cache_data.clear()
                     users = fetch_sheet("Users")
-                    
                     clean_u = u_name.strip()
                     clean_p = u_pass.strip()
 
                     if len(users) == 0:
-                        st.error("⚠️ Google Sheet 'Users' tab theke kono data asche na! `links.py`-er `sheetsLink` check koro (Apps Script 'Anyone' access diye deploy kora ache kina dekho).")
+                        st.error("⚠️ Google Sheet 'Users' tab theke kono data asche na! `links.py`-er `sheetsLink` check koro.")
                     else:
                         valid = any(
                             str(u.get("Username", "")).strip() == clean_u
@@ -94,13 +102,13 @@ if not st.session_state.master_logged_in:
                             st.query_params["m_auth"] = "1"
                             st.rerun()
                         else:
-                            st.error("❌ Invalid Master Admin Credentials! Username/Password ba Google Sheet-e Role='MasterAdmin' & Status='Active' check koro.")
+                            st.error("❌ Invalid Master Admin Credentials!")
     st.stop()
 
 # 5. Header, Portal Links, Sync & Logout
 h1, h2, h3 = st.columns([4.8, 1.1, 1.1])
 with h1:
-    st.markdown('<div class="nc-header-box"><h2 style="color:white; margin:0;">👑 NcBazar Master Admin HQ</h2><p style="color:#FFF3EC; margin:4px 0 0 0;">Platform Control Center | Verify Trx IDs, Vouchers, Accounts & Staff</p></div>', unsafe_allow_html=True)
+    st.markdown('<div class="nc-header-box"><h2 style="color:white; margin:0;">👑 NcBazar Master Admin HQ</h2><p style="color:#FFF3EC; margin:4px 0 0 0;">Platform Control Center | Verify Trx IDs, Accounts, Currency & Staff</p></div>', unsafe_allow_html=True)
 with h2:
     st.write("")
     if st.button("🔄 Sync Live", type="primary", use_container_width=True):
@@ -113,7 +121,6 @@ with h3:
         st.query_params.clear()
         st.rerun()
 
-# Shob site-e direct jawar quick link bar
 st.markdown(
     f"🔗 **Quick Portals:** "
     f"[🛍️ Customer Store]({links.customersLink}) | "
@@ -121,8 +128,10 @@ st.markdown(
     f"[🛡️ Admin Panel]({links.adminsLink})"
 )
 
-# 6. Fast Parallel Load (Shob sheet data load)
-data_map = fetch_all_parallel(["Settings", "Users", "Customers", "Products", "Orders", "PaymentMethods", "Transactions", "Vouchers", "Support"])
+# 6. Fast Parallel Load
+with st.spinner("⏳ Syncing Master HQ data..."):
+    data_map = fetch_all_parallel(["Settings", "Users", "Customers", "Products", "Orders", "PaymentMethods", "Transactions", "Support"])
+
 settings_data = data_map["Settings"]
 users_data = data_map["Users"]
 customers_data = data_map["Customers"]
@@ -130,14 +139,12 @@ products_data = data_map["Products"]
 orders_data = data_map["Orders"]
 payments_data = data_map["PaymentMethods"]
 trx_data = data_map["Transactions"]
-vouchers_data = data_map["Vouchers"]
 support_data = data_map["Support"]
 
 settings_dict = {str(item["Key"]): str(item["Value"]) for item in settings_data if "Key" in item}
 curr = settings_dict.get("currency", "Rs.")
 default_country = settings_dict.get("default_payment_country", "Nepal")
 
-# Top Metrics
 m1, m2, m3, m4 = st.columns(4)
 total_rev = sum(float(o.get("Total", 0)) for o in orders_data if str(o.get("Total", "")).replace('.','',1).isdigit())
 m1.metric("🛍️ Registered Customers", len(customers_data))
@@ -147,12 +154,11 @@ m4.metric("💰 Total Sales", f"{curr} {total_rev:,.0f}")
 
 st.divider()
 
-tab_trx, tab1, tab_vouch, tab2, tab3, tab4, tab5 = st.tabs([
+# 5-ta Tab (Vouchers & Delivery Rules Admin-e move kora hoyeche)
+tab_trx, tab1, tab2, tab4, tab5 = st.tabs([
     "💳 Verify Trx IDs",
     "🏦 Account Details",
-    "🎟️ Vouchers",
     "💱 Currency & Country",
-    "🚚 Delivery Rules",
     "👥 Staff & Customers",
     "📊 Live Overview"
 ])
@@ -257,38 +263,7 @@ with tab1:
                             st.rerun()
                     st.divider()
 
-# --- TAB 3: VOUCHER & PROMO CODE MANAGER ---
-with tab_vouch:
-    st.subheader("🎟️ Create & Manage NcBazar Promo Vouchers")
-    vc1, vc2 = st.columns([1.5, 2.5])
-    with vc1:
-        with st.container(border=True):
-            st.markdown("### ➕ New Voucher Code")
-            with st.form("add_voucher_form", clear_on_submit=True):
-                v_code = st.text_input("Voucher Code *", placeholder="e.g., NCBAZAR100")
-                v_disc = st.number_input(f"Discount Amount ({curr}) *", min_value=1, value=100, step=10)
-                v_min = st.number_input(f"Minimum Order ({curr}) *", min_value=0, value=500, step=50)
-                if st.form_submit_button("💾 Create Voucher", type="primary", use_container_width=True):
-                    if v_code.strip():
-                        post_live_data({"sheet": "Vouchers", "action": "add", "row": [v_code.strip().upper(), str(v_disc), str(v_min), "Active"]})
-                        st.success(f"🎉 Voucher `{v_code.strip().upper()}` created!")
-                        st.rerun()
-    with vc2:
-        with st.container(border=True):
-            st.markdown("### 📋 Active Vouchers")
-            if len(vouchers_data) == 0:
-                st.info("No vouchers created yet.")
-            else:
-                for v in vouchers_data:
-                    c1, c2, c3, c4 = st.columns([2, 2, 2, 1])
-                    c1.write(f"🎟️ **`{v.get('Code')}`**")
-                    c2.write(f"Off: **{curr} {v.get('Discount')}**")
-                    c3.write(f"Min: {curr} {v.get('MinOrder')}")
-                    if c4.button("🗑️", key=f"del_v_{v['_rowIndex']}"):
-                        post_live_data({"sheet": "Vouchers", "action": "deleteRow", "rowIndex": v["_rowIndex"]})
-                        st.rerun()
-
-# --- TAB 4: GLOBAL CURRENCY & COUNTRY ---
+# --- TAB 3: GLOBAL CURRENCY & COUNTRY ---
 with tab2:
     with st.container(border=True):
         st.subheader("💱 1. Store Currency Setting")
@@ -343,30 +318,7 @@ with tab2:
                 mc3.write("🟢 Showing on Store" if is_on else "⚪ Hidden")
                 st.divider()
 
-# --- TAB 5: DELIVERY SETTINGS ---
-with tab3:
-    with st.container(border=True):
-        st.subheader("🚚 Store Delivery Charge & Free Shipping Rules")
-        del_charge_row = next((s for s in settings_data if str(s.get("Key")) == "delivery_charge"), None)
-        free_lim_row = next((s for s in settings_data if str(s.get("Key")) == "free_delivery_limit"), None)
-        cur_del = int(float(del_charge_row["Value"])) if del_charge_row else 120
-        cur_free = int(float(free_lim_row["Value"])) if free_lim_row else 2000
-        with st.form("delivery_settings_form"):
-            d1, d2 = st.columns(2)
-            new_del_charge = d1.number_input(f"Standard Delivery Charge ({curr})", min_value=0, value=cur_del, step=10)
-            new_free_limit = d2.number_input(f"Minimum Order for FREE Delivery ({curr})", min_value=0, value=cur_free, step=100)
-            if st.form_submit_button("💾 Save Delivery Settings", type="primary", use_container_width=True):
-                if del_charge_row:
-                    post_live_data({"sheet": "Settings", "action": "updateCell", "rowIndex": del_charge_row["_rowIndex"], "colIndex": 2, "value": str(new_del_charge)})
-                else:
-                    post_live_data({"sheet": "Settings", "action": "add", "row": ["delivery_charge", str(new_del_charge)]})
-                if free_lim_row:
-                    post_live_data({"sheet": "Settings", "action": "updateCell", "rowIndex": free_lim_row["_rowIndex"], "colIndex": 2, "value": str(new_free_limit)})
-                else:
-                    post_live_data({"sheet": "Settings", "action": "add", "row": ["free_delivery_limit", str(new_free_limit)]})
-                st.rerun()
-
-# --- TAB 6: STAFF & SEPARATE CUSTOMERS MANAGEMENT ---
+# --- TAB 4: STAFF & SEPARATE CUSTOMERS MANAGEMENT ---
 with tab4:
     col_add, col_list = st.columns([1.4, 2.6])
     with col_add:
@@ -417,7 +369,7 @@ with tab4:
                             st.rerun()
                     st.divider()
 
-# --- TAB 7: LIVE OVERVIEW & SUPPORT TICKETS ---
+# --- TAB 5: LIVE OVERVIEW & SUPPORT TICKETS ---
 with tab5:
     st.subheader("🎧 Customer Support & Feedback Cases")
     st.dataframe(support_data, use_container_width=True)
