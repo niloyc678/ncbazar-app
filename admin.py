@@ -7,38 +7,45 @@ import links
 # 1. Operation Admin Page Setup
 st.set_page_config(page_title="NcBazar Admin Panel - Verification & Operations", page_icon="🛡️", layout="wide")
 
-# 2. Tomar Notun NcBazar_Database Google Apps Script URL Ekhane Boshao
+# 2. Google Apps Script URL (links.py theke asche)
 API_URL = links.sheetsLink
 
-# 3. Load Shared Daraz CSS from style.css (Hides Fork, GitHub icon & 3-dot menu)
-with open("style.css") as f:
-    st.markdown(f"<style>{f.read()}</style>", unsafe_allow_html=True)
+# 3. Safe CSS Load (File na thakleo app crash korbe na)
+try:
+    with open("style.css") as f:
+        st.markdown(f"<style>{f.read()}</style>", unsafe_allow_html=True)
+except FileNotFoundError:
+    pass
 
-# 100ms Instant Cache
+# Google Sheet theke data anar function
 @st.cache_data(ttl=60, show_spinner=False)
 def fetch_sheet(sheet_name):
     try:
-        res = requests.get(f"{API_URL}?sheet={sheet_name}", timeout=8)
+        res = requests.get(f"{API_URL}?sheet={sheet_name}", timeout=10)
         if res.status_code == 200:
-            return res.json()
+            data = res.json()
+            if isinstance(data, list):
+                return data
     except Exception:
         pass
     return []
 
+# Shob sheet ekshathe fast load korar function
 def fetch_all_parallel(sheet_list):
     with ThreadPoolExecutor(max_workers=len(sheet_list)) as executor:
         results = list(executor.map(fetch_sheet, sheet_list))
     return dict(zip(sheet_list, results))
 
+# Google Sheet-e data update korar function
 def post_live_data(payload):
     try:
-        res = requests.post(API_URL, data=json.dumps(payload), timeout=8)
+        res = requests.post(API_URL, data=json.dumps(payload), timeout=10)
         st.cache_data.clear()
         return res.status_code == 200
     except Exception:
         return False
 
-# 4. Persistent Admin Login Only (Checks Users tab)
+# 4. Persistent Admin Login (Safe & Debug-Friendly)
 if "op_admin_user" not in st.session_state:
     st.session_state.op_admin_user = st.query_params.get("a_user")
 
@@ -48,21 +55,30 @@ if not st.session_state.op_admin_user:
     with c2:
         with st.container(border=True):
             with st.form("op_admin_login"):
-                u_name = st.text_input("Admin Username")
-                u_pass = st.text_input("Admin Password", type="password")
+                u_name = st.text_input("Admin Username", placeholder="ncadmin")
+                u_pass = st.text_input("Admin Password", type="password", placeholder="niloy")
                 if st.form_submit_button("🔐 Login to Admin Panel", type="primary", use_container_width=True):
                     st.cache_data.clear()
                     users = fetch_sheet("Users")
-                    valid = any(
-                        str(u.get("Username")) == u_name and str(u.get("Password")) == u_pass and u.get("Role") in ["Admin", "MasterAdmin"] and u.get("Status") == "Active"
-                        for u in users
-                    )
-                    if valid:
-                        st.session_state.op_admin_user = u_name
-                        st.query_params["a_user"] = u_name
-                        st.rerun()
+                    clean_u = u_name.strip()
+                    clean_p = u_pass.strip()
+
+                    if len(users) == 0:
+                        st.error("⚠️ Google Sheet 'Users' tab theke data asche na! `links.py`-er `sheetsLink` check koro.")
                     else:
-                        st.error("❌ Access Denied! Invalid Admin Credentials.")
+                        valid = any(
+                            str(u.get("Username", "")).strip() == clean_u
+                            and str(u.get("Password", "")).strip() == clean_p
+                            and str(u.get("Role", "")).strip() in ["Admin", "MasterAdmin"]
+                            and str(u.get("Status", "")).strip() == "Active"
+                            for u in users
+                        )
+                        if valid:
+                            st.session_state.op_admin_user = clean_u
+                            st.query_params["a_user"] = clean_u
+                            st.rerun()
+                        else:
+                            st.error("❌ Access Denied! Invalid Admin Credentials.")
     st.stop()
 
 # 5. Admin Header + Sync Live Button
@@ -91,8 +107,8 @@ orders_data = data_map["Orders"]
 settings_dict = {str(item["Key"]): str(item["Value"]) for item in settings_data if "Key" in item}
 curr = settings_dict.get("currency", "Rs.")
 
-pending_sellers = [u for u in users_data if u.get("Role") == "Seller" and u.get("Status") == "Pending"]
-pending_prods = [p for p in products_data if p.get("Status") == "Pending"]
+pending_sellers = [u for u in users_data if str(u.get("Role", "")).strip() == "Seller" and str(u.get("Status", "")).strip() == "Pending"]
+pending_prods = [p for p in products_data if str(p.get("Status", "")).strip() == "Pending"]
 
 tab1, tab2, tab3 = st.tabs([
     f"🏪 Seller Verifications ({len(pending_sellers)})",
@@ -157,7 +173,8 @@ with tab3:
                 o2.write(f"💰 **{curr} {o.get('Total')}** ({o.get('Payment')})")
                 with o3:
                     statuses = ["Pending", "Confirmed", "Out for Delivery", "Delivered", "Cancelled"]
-                    cur_st = o.get("Status") if o.get("Status") in statuses else "Pending"
+                    raw_st = str(o.get("Status", "Pending")).strip()
+                    cur_st = raw_st if raw_st in statuses else "Pending"
                     new_st = st.selectbox("Status", statuses, index=statuses.index(cur_st), key=f"ord_{o['_rowIndex']}")
                     if new_st != cur_st:
                         post_live_data({"sheet": "Orders", "action": "updateCell", "rowIndex": o["_rowIndex"], "colIndex": 9, "value": new_st})

@@ -2,4 +2,4 @@ sheet link
 https://script.google.com/macros/s/AKfycbzvDHyoiX4Wh4VL00k5UpiD2UWUIUtDtCoPFMc98yIGV4iQe1hK--XX9MTVCOut3c4/exec
 
 git code
-git add . && git commit -m "Update NcBazar code" && git push
+git add . && git commit -m "Update NcBazar code" ; git pull --rebase && git push

@@ -11,37 +11,45 @@ import links
 # 1. Seller Portal Page Setup
 st.set_page_config(page_title="NcBazar Seller Center - Shop Portal", page_icon="🏪", layout="wide")
 
-# 2. Tomar Notun NcBazar_Database Google Apps Script URL Ekhane Boshao
+# 2. Google Apps Script URL (links.py theke asche)
 API_URL = links.sheetsLink
 
-# 3. Load Shared Daraz CSS from style.css (Hides Fork, GitHub icon & 3-dot menu)
-with open("style.css") as f:
-    st.markdown(f"<style>{f.read()}</style>", unsafe_allow_html=True)
+# 3. Shared Daraz CSS load kora
+try:
+    with open("style.css") as f:
+        st.markdown(f"<style>{f.read()}</style>", unsafe_allow_html=True)
+except FileNotFoundError:
+    pass
 
-# 100ms Instant Cache
+# Google Sheet theke data anar function
 @st.cache_data(ttl=60, show_spinner=False)
 def fetch_sheet(sheet_name):
     try:
-        res = requests.get(f"{API_URL}?sheet={sheet_name}", timeout=8)
+        res = requests.get(f"{API_URL}?sheet={sheet_name}", timeout=10)
         if res.status_code == 200:
-            return res.json()
+            data = res.json()
+            if isinstance(data, list):
+                return data
     except Exception:
         pass
     return []
 
+# Shob sheet ekshathe fast load korar function
 def fetch_all_parallel(sheet_list):
     with ThreadPoolExecutor(max_workers=len(sheet_list)) as executor:
         results = list(executor.map(fetch_sheet, sheet_list))
     return dict(zip(sheet_list, results))
 
+# Google Sheet-e data pathano/update korar function
 def post_live_data(payload):
     try:
-        res = requests.post(API_URL, data=json.dumps(payload), timeout=8)
+        res = requests.post(API_URL, data=json.dumps(payload), timeout=10)
         st.cache_data.clear()
         return res.status_code == 200
     except Exception:
         return False
 
+# Product image choto kore Base64 banano
 def process_uploaded_image(uploaded_file):
     img = Image.open(uploaded_file)
     if img.mode in ("RGBA", "P"):
@@ -52,7 +60,7 @@ def process_uploaded_image(uploaded_file):
     b64_str = base64.b64encode(buf.getvalue()).decode("utf-8")
     return f"data:image/jpeg;base64,{b64_str}"
 
-# 4. Persistent Seller Login (Checks Users tab)
+# 4. Persistent Seller Login (Users tab check kore)
 if "seller_user" not in st.session_state:
     st.session_state.seller_user = st.query_params.get("s_user")
 if "seller_shop" not in st.session_state:
@@ -72,15 +80,27 @@ if not st.session_state.seller_user:
                     if st.form_submit_button("🔓 Login to My Shop", type="primary", use_container_width=True):
                         st.cache_data.clear()
                         users = fetch_sheet("Users")
-                        found = next((u for u in users if str(u.get("Username")) == u_name and str(u.get("Password")) == u_pass and u.get("Role") == "Seller"), None)
+                        clean_u = u_name.strip()
+                        clean_p = u_pass.strip()
+                        
+                        found = next(
+                            (
+                                u for u in users
+                                if str(u.get("Username", "")).strip() == clean_u
+                                and str(u.get("Password", "")).strip() == clean_p
+                                and str(u.get("Role", "")).strip() == "Seller"
+                            ),
+                            None
+                        )
                         if found:
-                            if found.get("Status") == "Active":
-                                st.session_state.seller_user = found.get("Username")
-                                st.session_state.seller_shop = found.get("ShopName")
-                                st.query_params["s_user"] = found.get("Username")
-                                st.query_params["s_shop"] = found.get("ShopName")
+                            u_status = str(found.get("Status", "")).strip()
+                            if u_status == "Active":
+                                st.session_state.seller_user = str(found.get("Username", "")).strip()
+                                st.session_state.seller_shop = str(found.get("ShopName", "")).strip()
+                                st.query_params["s_user"] = st.session_state.seller_user
+                                st.query_params["s_shop"] = st.session_state.seller_shop
                                 st.rerun()
-                            elif found.get("Status") == "Pending":
+                            elif u_status == "Pending":
                                 st.warning("⏳ **Verification Pending:** Admin verification takes **3 to 4 hours**.")
                             else:
                                 st.error("🚫 Your seller account is Blocked.")
@@ -94,15 +114,15 @@ if not st.session_state.seller_user:
                     reg_user = st.text_input("Choose Username *")
                     reg_pass = st.text_input("Create Password *", type="password")
                     if st.form_submit_button("📩 Submit Shop Registration", type="primary", use_container_width=True):
-                        if not reg_shop or not reg_user or not reg_pass:
+                        if not reg_shop.strip() or not reg_user.strip() or not reg_pass.strip():
                             st.error("⚠️ Please fill in all fields!")
                         else:
                             st.cache_data.clear()
                             users = fetch_sheet("Users")
-                            if any(str(u.get("Username")) == reg_user for u in users):
+                            if any(str(u.get("Username", "")).strip() == reg_user.strip() for u in users):
                                 st.error("❌ Username already taken!")
                             else:
-                                if post_live_data({"sheet": "Users", "action": "add", "row": [reg_user, reg_pass, "Seller", reg_shop, "Pending"]}):
+                                if post_live_data({"sheet": "Users", "action": "add", "row": [reg_user.strip(), reg_pass.strip(), "Seller", reg_shop.strip(), "Pending"]}):
                                     st.success("🎉 **Registration Submitted!** Please wait **3 to 4 hours** for Admin approval.")
     st.stop()
 
@@ -111,8 +131,8 @@ data_map = fetch_all_parallel(["Settings", "Products", "Orders"])
 settings_dict = {str(item["Key"]): str(item["Value"]) for item in data_map["Settings"] if "Key" in item}
 curr = settings_dict.get("currency", "Rs.")
 
-my_products = [p for p in data_map["Products"] if str(p.get("Seller")) == st.session_state.seller_user]
-my_orders = [o for o in data_map["Orders"] if str(o.get("Seller")) == st.session_state.seller_user]
+my_products = [p for p in data_map["Products"] if str(p.get("Seller", "")).strip() == st.session_state.seller_user]
+my_orders = [o for o in data_map["Orders"] if str(o.get("Seller", "")).strip() == st.session_state.seller_user]
 
 # 7. Seller Dashboard Header
 h1, h2, h3 = st.columns([4.8, 1.1, 1.1])
@@ -132,8 +152,8 @@ with h3:
         st.rerun()
 
 # 8. Order Alerts
-confirmed_orders = [o for o in my_orders if o.get("Status") == "Confirmed"]
-cod_pending_orders = [o for o in my_orders if o.get("Status") == "Pending"]
+confirmed_orders = [o for o in my_orders if str(o.get("Status", "")).strip() == "Confirmed"]
+cod_pending_orders = [o for o in my_orders if str(o.get("Status", "")).strip() == "Pending"]
 if len(confirmed_orders) > 0:
     st.success(f"🔔 **NEW CONFIRMED ORDER:** {len(confirmed_orders)} Confirmed Order(s) ready for packing!")
 if len(cod_pending_orders) > 0:
@@ -161,19 +181,34 @@ with t1:
                 p_file = st.file_uploader("Upload Product Photo from Device *", type=["jpg", "jpeg", "png", "webp"])
             p_desc = st.text_area("Product Description *")
             if st.form_submit_button("✅ Submit Product", type="primary", use_container_width=True):
-                if not p_name or not p_desc or p_file is None:
+                if not p_name.strip() or not p_desc.strip() or p_file is None:
                     st.error("⚠️ Please enter Product Name, Description, and upload a Photo!")
                 else:
                     prod_id = f"PRD-{datetime.now().strftime('%H%M%S')}"
                     encoded_img = process_uploaded_image(p_file)
+                    # Column Order: ProductID, Seller, Name, Category, OldPrice, Price, Stock, Desc, Image, Status, Badge
                     payload = {
                         "sheet": "Products",
                         "action": "add",
-                        "row": [prod_id, st.session_state.seller_user, p_name, p_cat, p_old, p_price, p_stock, p_desc, encoded_img, "Pending", "Default"]
+                        "row": [
+                            prod_id,
+                            st.session_state.seller_user,
+                            p_name.strip(),
+                            p_cat,
+                            str(p_old),
+                            str(p_price),
+                            str(p_stock),
+                            p_desc.strip(),
+                            encoded_img,
+                            "Pending",
+                            "Default"
+                        ]
                     }
                     if post_live_data(payload):
-                        st.success(f"🎉 **{p_name}** submitted! Sent to Admin.")
+                        st.success(f"🎉 **{p_name}** submitted! Sent to Admin for approval.")
                         st.rerun()
+                    else:
+                        st.error("❌ Failed to save product! Check Google Sheet connection.")
 
 with t2:
     st.subheader(f"📦 Your Listed Products ({len(my_products)})")
@@ -191,13 +226,17 @@ with t2:
                 col_d.markdown(f"**{p.get('Name')}** ({p.get('Category')})")
                 col_d.write(f"Price: **{curr} {p.get('Price')}** (Old: ~~{curr} {p.get('OldPrice')}~~) | Stock: {p.get('Stock')}")
                 col_d.caption(p.get("Desc"))
-                status = p.get("Status")
+                
+                # Safe Status Check (Auto-reject bondho kora hoyeche)
+                status = str(p.get("Status", "Pending")).strip()
                 if status == "Approved":
                     col_s.success("🟢 Live on Store")
-                elif status == "Pending":
+                elif status == "Pending" or status == "":
                     col_s.warning("🟡 Pending Check")
-                else:
+                elif status == "Rejected":
                     col_s.error("🔴 Rejected")
+                else:
+                    col_s.info(f"ℹ️ {status}")
 
 with t3:
     st.subheader(f"🚚 Orders Received ({len(my_orders)})")
@@ -216,7 +255,7 @@ with t3:
                     st.write(f"💰 **Total:** {curr} {o.get('Total')}")
                     st.caption(f"💳 Payment: {o.get('Payment')} | 🕒 {o.get('Time')}")
                 with oc3:
-                    cur_status = str(o.get("Status", "Pending"))
+                    cur_status = str(o.get("Status", "Pending")).strip()
                     if cur_status == "Pending":
                         st.warning("🟡 COD: Needs Confirmation")
                         if st.button("✅ Confirm COD Order", type="primary", key=f"conf_{o['_rowIndex']}", use_container_width=True):
