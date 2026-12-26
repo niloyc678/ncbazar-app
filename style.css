@@ -232,14 +232,30 @@ button[kind="secondary"]:hover {
     margin-bottom: 6px;
 }
 
-/* Fix Daraz Auth Popup Position at Top-Center */
+/* Fix Daraz Auth Popup Position & Center Form */
 div[data-testid="stDialog"] > div {
     align-items: flex-start !important;
     padding-top: 6vh !important;
 }
 div[data-testid="stDialog"] [role="dialog"] {
-    max-width: 420px !important;
-    border-radius: 8px !important;
+    width: 400px !important;
+    max-width: 92vw !important;
+    border-radius: 12px !important;
+    padding: 16px 24px 24px 24px !important;
+}
+div[data-testid="stDialog"] h2 {
+    text-align: center !important;
+    width: 100% !important;
+    margin-left: auto !important;
+    margin-right: auto !important;
+}
+div[data-testid="stDialog"] [role="tablist"] {
+    justify-content: center !important;
+    gap: 24px !important;
+}
+div[data-testid="stDialog"] [data-testid="stForm"] {
+    border: none !important;
+    padding: 0 !important;
 }
 
 /* Mobile Responsive */
