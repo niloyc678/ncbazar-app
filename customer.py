@@ -271,6 +271,70 @@ with h_sbtn:
 with h_cart:
     if st.button(f"🛒 {total_cart_qty}", key="top_cart_btn", type="primary", use_container_width=True):
         if not st.session_state.cust_user:
+            open_auth_modal("login")st.markdown('<div class="nc-util-marker"></div>', unsafe_allow_html=True)
+u_sp, u1, u2, u3, u4, u5 = st.columns([2.5, 1.4, 1.4, 1.4, 2.0, 1.3])
+with u1:
+    st.button("SAVE MORE ON APP", key="ut_app", use_container_width=True)
+with u2:
+    st.markdown(f'<div style="text-align:center; padding-top:2px;"><a href="{SELLER_URL}" target="_blank" style="color:#FFFFFF; text-decoration:none; font-size:11.5px; font-weight:500;">BECOME A SELLER</a></div>', unsafe_allow_html=True)
+with u3:
+    if st.button("HELP & SUPPORT", key="ut_help", use_container_width=True):
+        if st.session_state.cust_user:
+            go_to("account", "help")
+        else:
+            open_auth_modal("login")
+with u4:
+    if st.session_state.cust_user:
+        acc_label = f"{str(st.session_state.cust_user).upper()}'S ACCOUNT"
+        with st.popover(acc_label, use_container_width=True):
+            if st.button("😊 Manage My Account", key="pop_manage", use_container_width=True):
+                go_to("account", "manage")
+            if st.button("📦 My Orders", key="pop_orders", use_container_width=True):
+                go_to("account", "orders")
+            if st.button("❤️ My Wishlist & Followed Stores", key="pop_wish", use_container_width=True):
+                go_to("account", "wishlist")
+            if st.button("⭐ My Reviews", key="pop_rev", use_container_width=True):
+                go_to("account", "reviews")
+            if st.button("❌ My Returns & Cancellations", key="pop_ret", use_container_width=True):
+                go_to("account", "returns")
+            st.divider()
+            if st.button("🚪 Log out", key="pop_logout", use_container_width=True):
+                st.session_state.cust_user = None
+                st.session_state.cust_name = None
+                st.query_params.clear()
+                go_to("home")
+    else:
+        ul1, ul2 = st.columns(2)
+        if ul1.button("LOGIN", key="ut_login", use_container_width=True):
+            open_auth_modal("login")
+        if ul2.button("SIGN UP", key="ut_signup", use_container_width=True):
+            open_auth_modal("signup")
+with u5:
+    if st.button("भाषा परिवर्तन" if st.session_state.lang == "EN" else "CHANGE LANGUAGE", key="ut_lang", use_container_width=True):
+        st.session_state.lang = "नेपाली" if st.session_state.lang == "EN" else "EN"
+        st.rerun()
+
+total_cart_qty = sum(st.session_state.cart.values())
+st.markdown('<div class="nc-main-header-marker"></div>', unsafe_allow_html=True)
+h_logo, h_search, h_sbtn, h_cart = st.columns([1.8, 5.8, 0.7, 1.2])
+
+with h_logo:
+    if st.button("🛍️ NcBazar", key="logo_home_btn", type="primary", use_container_width=True):
+        if st.session_state.page == "home":
+            st.cache_data.clear()
+        st.session_state.page = "home"
+        st.session_state.selected_cat = "All"
+        st.rerun()
+
+with h_search:
+    search_q = st.text_input("Search", label_visibility="collapsed", placeholder="Search in NcBazar")
+
+with h_sbtn:
+    st.button("🔍", key="top_search_icon", type="secondary", use_container_width=True)
+
+with h_cart:
+    if st.button(f"🛒 {total_cart_qty}", key="top_cart_btn", type="primary", use_container_width=True):
+        if not st.session_state.cust_user:
             open_auth_modal("login")
         else:
             go_to("cart")

@@ -11,36 +11,45 @@ import links
 # 1. Master Admin Page Setup
 st.set_page_config(page_title="NcBazar Master Admin HQ", page_icon="👑", layout="wide")
 
-# 2. Google Apps Script URL
+# 2. Google Apps Script URL (links.py theke asche)
 API_URL = links.sheetsLink
 
-# 3. Load Shared Daraz CSS from style.css
-with open("style.css") as f:
-    st.markdown(f"<style>{f.read()}</style>", unsafe_allow_html=True)
+# 3. Shared Daraz CSS load kora
+try:
+    with open("style.css") as f:
+        st.markdown(f"<style>{f.read()}</style>", unsafe_allow_html=True)
+except FileNotFoundError:
+    pass
 
+# Google Sheet theke data anar function
 @st.cache_data(ttl=60, show_spinner=False)
 def fetch_sheet(sheet_name):
     try:
-        res = requests.get(f"{API_URL}?sheet={sheet_name}", timeout=8)
+        res = requests.get(f"{API_URL}?sheet={sheet_name}", timeout=10)
         if res.status_code == 200:
-            return res.json()
-    except Exception:
-        pass
+            data = res.json()
+            if isinstance(data, list):
+                return data
+    except Exception as e:
+        st.session_state["last_api_error"] = str(e)
     return []
 
+# Shob sheet ekshathe fast load korar function
 def fetch_all_parallel(sheet_list):
     with ThreadPoolExecutor(max_workers=len(sheet_list)) as executor:
         results = list(executor.map(fetch_sheet, sheet_list))
     return dict(zip(sheet_list, results))
 
+# Google Sheet-e data pathano/update korar function
 def post_live_data(payload):
     try:
-        res = requests.post(API_URL, data=json.dumps(payload), timeout=8)
+        res = requests.post(API_URL, data=json.dumps(payload), timeout=10)
         st.cache_data.clear()
         return res.status_code == 200
     except Exception:
         return False
 
+# QR Code image choto kore Base64 banano
 def process_qr_image(uploaded_file):
     img = Image.open(uploaded_file)
     if img.mode in ("RGBA", "P"):
@@ -51,7 +60,7 @@ def process_qr_image(uploaded_file):
     b64_str = base64.b64encode(buf.getvalue()).decode("utf-8")
     return f"data:image/jpeg;base64,{b64_str}"
 
-# 4. Persistent Master Admin Login
+# 4. Persistent Master Admin Login (Safe & Debug-Friendly)
 if "master_logged_in" not in st.session_state:
     st.session_state.master_logged_in = (st.query_params.get("m_auth") == "1")
 
@@ -66,16 +75,29 @@ if not st.session_state.master_logged_in:
                 if st.form_submit_button("🔐 Login to Master HQ", type="primary", use_container_width=True):
                     st.cache_data.clear()
                     users = fetch_sheet("Users")
-                    valid = any(str(u.get("Username")) == u_name and str(u.get("Password")) == u_pass and u.get("Role") == "MasterAdmin" and u.get("Status") == "Active" for u in users)
-                    if valid:
-                        st.session_state.master_logged_in = True
-                        st.query_params["m_auth"] = "1"
-                        st.rerun()
+                    
+                    clean_u = u_name.strip()
+                    clean_p = u_pass.strip()
+
+                    if len(users) == 0:
+                        st.error("⚠️ Google Sheet 'Users' tab theke kono data asche na! `links.py`-er `sheetsLink` check koro (Apps Script 'Anyone' access diye deploy kora ache kina dekho).")
                     else:
-                        st.error("❌ Invalid Master Admin Credentials!")
+                        valid = any(
+                            str(u.get("Username", "")).strip() == clean_u
+                            and str(u.get("Password", "")).strip() == clean_p
+                            and str(u.get("Role", "")).strip() == "MasterAdmin"
+                            and str(u.get("Status", "")).strip() == "Active"
+                            for u in users
+                        )
+                        if valid:
+                            st.session_state.master_logged_in = True
+                            st.query_params["m_auth"] = "1"
+                            st.rerun()
+                        else:
+                            st.error("❌ Invalid Master Admin Credentials! Username/Password ba Google Sheet-e Role='MasterAdmin' & Status='Active' check koro.")
     st.stop()
 
-# 5. Header, Sync & Logout
+# 5. Header, Portal Links, Sync & Logout
 h1, h2, h3 = st.columns([4.8, 1.1, 1.1])
 with h1:
     st.markdown('<div class="nc-header-box"><h2 style="color:white; margin:0;">👑 NcBazar Master Admin HQ</h2><p style="color:#FFF3EC; margin:4px 0 0 0;">Platform Control Center | Verify Trx IDs, Vouchers, Accounts & Staff</p></div>', unsafe_allow_html=True)
@@ -91,7 +113,15 @@ with h3:
         st.query_params.clear()
         st.rerun()
 
-# 6. Fast Parallel Load
+# Shob site-e direct jawar quick link bar
+st.markdown(
+    f"🔗 **Quick Portals:** "
+    f"[🛍️ Customer Store]({links.customersLink}) | "
+    f"[🏪 Seller Center]({links.sellersLink}) | "
+    f"[🛡️ Admin Panel]({links.adminsLink})"
+)
+
+# 6. Fast Parallel Load (Shob sheet data load)
 data_map = fetch_all_parallel(["Settings", "Users", "Customers", "Products", "Orders", "PaymentMethods", "Transactions", "Vouchers", "Support"])
 settings_data = data_map["Settings"]
 users_data = data_map["Users"]
@@ -107,6 +137,7 @@ settings_dict = {str(item["Key"]): str(item["Value"]) for item in settings_data 
 curr = settings_dict.get("currency", "Rs.")
 default_country = settings_dict.get("default_payment_country", "Nepal")
 
+# Top Metrics
 m1, m2, m3, m4 = st.columns(4)
 total_rev = sum(float(o.get("Total", 0)) for o in orders_data if str(o.get("Total", "")).replace('.','',1).isdigit())
 m1.metric("🛍️ Registered Customers", len(customers_data))
@@ -348,8 +379,8 @@ with tab4:
                 new_shop = st.text_input("Shop Name / Department *")
                 if st.form_submit_button("✅ Create Staff Account", type="primary", use_container_width=True):
                     if new_user and new_pass and new_shop:
-                        if not any(str(u.get("Username")) == new_user for u in users_data):
-                            post_live_data({"sheet": "Users", "action": "add", "row": [new_user, new_pass, new_role, new_shop, "Active"]})
+                        if not any(str(u.get("Username")).strip() == new_user.strip() for u in users_data):
+                            post_live_data({"sheet": "Users", "action": "add", "row": [new_user.strip(), new_pass.strip(), new_role, new_shop.strip(), "Active"]})
                             st.rerun()
                         else:
                             st.error("❌ Username exists!")
