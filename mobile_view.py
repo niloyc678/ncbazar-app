@@ -10,26 +10,48 @@ def render_mobile_app(
     # 1. Daraz Mobile App Specific CSS (Forces horizontal columns on phone & hides desktop header)
     st.markdown("""
     <style>
-    /* Hide Streamlit chrome & bottom 'Built with Streamlit' bar */
+        /* Hide Streamlit chrome & bottom 'Built with Streamlit' bar */
     #MainMenu, footer, header, [data-testid="stToolbar"], [data-testid="stDecoration"], .viewerBadge_container__1QSob {
         display: none !important;
     }
+    html, body, [data-testid="stAppViewContainer"], .main {
+        overflow-x: hidden !important;
+        max-width: 100vw !important;
+    }
     .block-container {
-        padding: 0.35rem 0.55rem 5.5rem 0.55rem !important;
-        max-width: 100% !important;
+        padding: 0.35rem 0.5rem 5.5rem 0.5rem !important;
+        max-width: 100vw !important;
+        width: 100% !important;
+        overflow-x: hidden !important;
     }
 
-    /* Force horizontal columns side-by-side on mobile screens! */
+    /* Force horizontal columns to fit 100% inside phone screen without overflow */
     div[data-testid="stHorizontalBlock"] {
+        display: flex !important;
         flex-direction: row !important;
         flex-wrap: nowrap !important;
+        width: 100% !important;
+        max-width: 100% !important;
         gap: 6px !important;
-        align-items: center !important;
+        align-items: stretch !important;
+        box-sizing: border-box !important;
     }
-    div[data-testid="stHorizontalBlock"] > div[data-testid="column"] {
+    div[data-testid="stHorizontalBlock"] > div[data-testid="column"],
+    div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"] {
         min-width: 0 !important;
-        flex: 1 1 auto !important;
+        max-width: 100% !important;
+        flex: 1 1 0% !important;
+        width: 0 !important;
+        overflow: hidden !important;
     }
+    
+    div[data-testid="stVerticalBlockBorderWrapper"] {
+        padding: 6px !important;
+        width: 100% !important;
+        max-width: 100% !important;
+        box-sizing: border-box !important;
+    }
+
 
     /* Top App Install Strip */
     .nc-m-appbar {
