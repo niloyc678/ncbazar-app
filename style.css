@@ -118,7 +118,7 @@ button[kind="secondary"]:hover {
     box-shadow: 0 1px 3px rgba(0,0,0,0.06);
 }
 
-/* Verified Badge & Account Cards (Screenshot 4) */
+/* Verified Badge & Account Cards */
 .nc-verified-badge {
     background-color: #36B37E;
     color: #FFFFFF;
@@ -208,6 +208,16 @@ button[kind="secondary"]:hover {
     font-weight: 700;
     color: #0F136D;
     margin-bottom: 6px;
+}
+
+/* Fix Daraz Auth Popup Position at Top-Center */
+div[data-testid="stDialog"] > div {
+    align-items: flex-start !important;
+    padding-top: 6vh !important;
+}
+div[data-testid="stDialog"] [role="dialog"] {
+    max-width: 420px !important;
+    border-radius: 8px !important;
 }
 
 /* Mobile Responsive */
