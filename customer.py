@@ -271,7 +271,8 @@ with h_sbtn:
 with h_cart:
     if st.button(f"🛒 {total_cart_qty}", key="top_cart_btn", type="primary", use_container_width=True):
         if not st.session_state.cust_user:
-            open_auth_modal("login")st.markdown('<div class="nc-util-marker"></div>', unsafe_allow_html=True)
+            open_auth_modal("login")
+            st.markdown('<div class="nc-util-marker"></div>', unsafe_allow_html=True)
 u_sp, u1, u2, u3, u4, u5 = st.columns([2.5, 1.4, 1.4, 1.4, 2.0, 1.3])
 with u1:
     st.button("SAVE MORE ON APP", key="ut_app", use_container_width=True)
