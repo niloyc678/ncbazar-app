@@ -6,11 +6,31 @@
     <title>NcBazar - Online Shopping Mega Store</title>
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
-        html, body { width: 100%; height: 100%; overflow: hidden; background-color: #F5F5F5; }
+        html, body { width: 100%; height: 100%; overflow: hidden; background-color: #F5F5F5; font-family: Arial, sans-serif; }
         iframe { width: 100%; height: 100%; border: none; display: block; }
+        #loader {
+            position: fixed; inset: 0; display: flex; flex-direction: column;
+            align-items: center; justify-content: center; background: #F85606; color: #FFFFFF;
+            font-size: 20px; font-weight: bold; z-index: 10;
+        }
     </style>
 </head>
 <body>
-    <iframe src="https://YOUR_CUSTOMER_APP_URL.streamlit.app/?embed=true" allow="camera; microphone; geolocation"></iframe>
+    <div id="loader">🛍️ Loading NcBazar Store...</div>
+    <iframe id="storeFrame" allow="camera; microphone; geolocation"></iframe>
+
+    <script>
+        fetch('links.py')
+            .then(res => res.text())
+            .then(text => {
+                const match = text.match(/customersLink\s*=\s*["']([^"']+)["']/);
+                if (match && match[1]) {
+                    const url = match[1].replace(/\/$/, "");
+                    const frame = document.getElementById('storeFrame');
+                    frame.src = url + "/?embed=true";
+                    frame.onload = () => { document.getElementById('loader').style.display = 'none'; };
+                }
+            });
+    </script>
 </body>
 </html>

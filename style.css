@@ -1,129 +1,127 @@
-/* ==========================================================================
-   NcBazar - Exact Daraz Mobile & Desktop Responsive Stylesheet
-   ========================================================================== */
-
 /* Hide Streamlit Default Branding, Fork & 3-Dot Menu */
-#MainMenu, footer, header, [data-testid="stToolbar"], [data-testid="stDecoration"], .stDeployButton {
+#MainMenu, footer, header, [data-testid="stToolbar"], [data-testid="stDecoration"] {
     visibility: hidden !important;
     height: 0 !important;
-    display: none !important;
 }
 
+/* Full-Screen Edge-to-Edge Daraz Container */
 .block-container {
-    padding-top: 0.35rem !important;
-    padding-bottom: 1.5rem !important;
-    max-width: 1260px !important;
+    padding-top: 0rem !important;
+    padding-bottom: 1rem !important;
+    padding-left: 1rem !important;
+    padding-right: 1rem !important;
+    max-width: 100% !important;
 }
 
 body, .stApp {
     background-color: #F5F5F5 !important;
-    font-family: 'Roboto', -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif !important;
-    color: #212121 !important;
+    font-family: 'Roboto', 'Helvetica Neue', Arial, sans-serif !important;
 }
 
-/* 1. Daraz Top Utility Bar (#F85606) */
+/* Daraz Top Utility Bar */
 .nc-top-utility {
     background-color: #F85606;
     color: #FFFFFF;
     font-size: 11px;
     font-weight: 500;
-    padding: 4px 18px;
+    padding: 5px 18px;
     display: flex;
     justify-content: flex-end;
     gap: 20px;
-    border-radius: 4px 4px 0 0;
+    border-radius: 0;
     letter-spacing: 0.3px;
 }
 
-/* 2. Daraz Main Orange Header Box */
+/* Hide Empty Wrapper & Style Actual Header Row */
 .nc-header-box {
-    background: linear-gradient(90deg, #F85606 0%, #FF6B1A 100%);
-    padding: 12px 16px;
-    border-radius: 0 0 6px 6px;
-    margin-bottom: 10px;
-    box-shadow: 0 2px 8px rgba(248, 86, 6, 0.22);
+    display: none !important;
 }
 
-/* 3. Daraz Hero Sale Banner */
+div[data-testid="stVerticalBlock"] > div:has(.nc-top-utility) + div + div {
+    background: linear-gradient(90deg, #F85606 0%, #FF6A1A 100%);
+    padding: 10px 18px;
+    border-radius: 0 0 6px 6px;
+    margin-bottom: 8px;
+    box-shadow: 0 2px 6px rgba(248, 86, 6, 0.25);
+}
+
+/* Daraz Hero Banner */
 .nc-hero-card {
-    background: linear-gradient(135deg, #F85606 0%, #FF3E00 55%, #FF8A00 100%);
+    background: linear-gradient(135deg, #F85606 0%, #FF8533 60%, #FACA51 100%);
     color: #FFFFFF;
-    padding: 20px 24px;
+    padding: 24px 28px;
     border-radius: 8px;
     margin-bottom: 12px;
-    box-shadow: 0 4px 12px rgba(248, 86, 6, 0.25);
+    box-shadow: 0 3px 10px rgba(248, 86, 6, 0.2);
 }
 .nc-hero-card h1 {
     color: #FFFFFF !important;
-    font-size: 24px !important;
+    font-size: 28px !important;
     font-weight: 800 !important;
     margin: 0 0 6px 0 !important;
 }
 .nc-hero-card p {
-    color: #FFF4EE !important;
-    font-size: 13px !important;
+    color: #FFF8F3 !important;
+    font-size: 14px !important;
     margin: 0 !important;
 }
 
-/* 4. Daraz Category Section Banner */
+/* Daraz Category Strip Banner */
 .nc-category-banner {
     background-color: #FFFFFF;
     border-left: 5px solid #F85606;
-    padding: 10px 14px;
+    color: #212121;
     font-size: 16px;
     font-weight: 700;
-    color: #212121;
+    padding: 10px 16px;
     border-radius: 4px;
-    margin: 10px 0 12px 0;
+    margin: 12px 0;
     box-shadow: 0 1px 3px rgba(0,0,0,0.06);
 }
 
-/* 5. Primary Buttons = Daraz Orange (#F85606) */
+/* Primary Buttons = Daraz Orange (#F85606) */
 button[kind="primary"] {
     background-color: #F85606 !important;
     border-color: #F85606 !important;
     color: #FFFFFF !important;
     font-weight: 600 !important;
     border-radius: 4px !important;
-    transition: all 0.18s ease !important;
+    transition: 0.2s ease;
 }
 button[kind="primary"]:hover {
     background-color: #D94800 !important;
     border-color: #D94800 !important;
 }
 
-/* 6. Secondary Buttons = Daraz Cyan Buy Now (#2ABBE8) */
+/* Secondary Buttons = Daraz Cyan Buy Now (#2ABBE8) */
 button[kind="secondary"] {
     background-color: #2ABBE8 !important;
     border-color: #2ABBE8 !important;
     color: #FFFFFF !important;
     font-weight: 600 !important;
     border-radius: 4px !important;
-    transition: all 0.18s ease !important;
 }
 button[kind="secondary"]:hover {
-    background-color: #1DA3CD !important;
-    border-color: #1DA3CD !important;
+    background-color: #1DA4CF !important;
+    border-color: #1DA4CF !important;
 }
 
-/* 7. Badges, Prices & Product Card Details */
+/* Product Card Badges & Typography */
 .nc-free-ship {
-    display: inline-block;
-    background-color: #E6F9F3;
-    color: #00A870;
+    background-color: #E6F7F4;
+    color: #00A88F;
     font-size: 10px;
     font-weight: 700;
     padding: 2px 6px;
     border-radius: 3px;
-    border: 1px solid #B2EBD9;
+    display: inline-block;
     margin-bottom: 4px;
 }
 .nc-price-orange {
     color: #F85606;
     font-size: 18px;
     font-weight: 700;
-    line-height: 1.2;
-    margin-top: 4px;
+    margin-top: 2px;
 }
 .nc-old-price {
     color: #9E9E9E;
@@ -156,13 +154,13 @@ button[kind="secondary"]:hover {
 .nc-delivery-box {
     background-color: #F0FAFF;
     border: 1px solid #2ABBE8;
-    padding: 10px 12px;
+    padding: 10px;
     border-radius: 6px;
     font-size: 13px;
     color: #212121;
 }
 
-/* 8. Daraz Footer */
+/* Daraz Footer */
 .nc-footer-wrap {
     background-color: #FFFFFF;
     border-top: 2px solid #F85606;
@@ -173,15 +171,13 @@ button[kind="secondary"]:hover {
     font-size: 13px;
 }
 .nc-footer-title {
-    color: #0F136D;
     font-size: 15px;
     font-weight: 700;
+    color: #0F136D;
     margin-bottom: 6px;
 }
 
-/* ==========================================================================
-   MOBILE RESPONSIVE OVERRIDES (Max Width 768px)
-   ========================================================================== */
+/* Mobile Responsive Adjustments (<= 768px) */
 @media (max-width: 768px) {
     .block-container {
         padding-left: 0.45rem !important;
@@ -189,31 +185,20 @@ button[kind="secondary"]:hover {
     }
     .nc-top-utility {
         justify-content: center;
-        font-size: 9.5px;
+        font-size: 10px;
         gap: 10px;
         padding: 4px 6px;
     }
-    .nc-header-box {
-        padding: 8px 10px;
-    }
     .nc-hero-card {
-        padding: 14px 14px;
+        padding: 14px 16px;
     }
     .nc-hero-card h1 {
         font-size: 18px !important;
     }
     .nc-hero-card p {
-        font-size: 11.5px !important;
+        font-size: 12px !important;
     }
     .nc-price-orange {
         font-size: 15px;
-    }
-    .nc-category-banner {
-        font-size: 14px;
-        padding: 8px 10px;
-    }
-    button[kind="primary"], button[kind="secondary"] {
-        font-size: 12px !important;
-        padding: 0.35rem 0.5rem !important;
     }
 }

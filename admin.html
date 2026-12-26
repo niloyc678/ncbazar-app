@@ -54,10 +54,21 @@
             <p>Authorized Administration & Platform Management</p>
         </div>
         <div class="body">
-            <a href="https://YOUR_ADMIN_APP_URL.streamlit.app" class="btn btn-admin">🛡️ Operations Admin Panel</a>
-            <a href="https://YOUR_MASTER_APP_URL.streamlit.app" class="btn btn-master">👑 Master Admin HQ</a>
+            <a id="adminBtn" href="#" class="btn btn-admin">🛡️ Operations Admin Panel</a>
+            <a id="masterBtn" href="#" class="btn btn-master">👑 Master Admin HQ</a>
         </div>
         <div class="footer">© 2026 NcBazar Official</div>
     </div>
+
+    <script>
+        fetch('links.py')
+            .then(res => res.text())
+            .then(text => {
+                const adminMatch = text.match(/adminsLink\s*=\s*["']([^"']+)["']/);
+                const masterMatch = text.match(/masterLink\s*=\s*["']([^"']+)["']/);
+                if (adminMatch && adminMatch[1]) document.getElementById('adminBtn').href = adminMatch[1];
+                if (masterMatch && masterMatch[1]) document.getElementById('masterBtn').href = masterMatch[1];
+            });
+    </script>
 </body>
 </html>

@@ -1,2 +1,5 @@
 sheetsLink = "https://script.google.com/macros/s/AKfycbzvDHyoiX4Wh4VL00k5UpiD2UWUIUtDtCoPFMc98yIGV4iQe1hK--XX9MTVCOut3c4/exec"
-sellersLink = ""
+sellersLink = "https://ncbazar-app-a9zmx7iogdu6syb6roqjd4.streamlit.app/"
+customersLink = "https://ncbazar-app-9musf5pefbmmqwe32nynal.streamlit.app/"
+adminsLink = "https://ncbazar-app-w3vsxa4hv6mec7nmifytyr.streamlit.app/"
+masterLink = "https://ncbazar-app-dffbl67cprhsilfepjs9m7.streamlit.app/"
