@@ -6,6 +6,8 @@ from datetime import datetime, timedelta
 from concurrent.futures import ThreadPoolExecutor
 import links
 import mobile_view
+import streamlit.components.v1 as components
+
 
 
 st.set_page_config(page_title="NcBazar - Online Shopping Mega Store", page_icon="🛍️", layout="wide")
@@ -238,8 +240,6 @@ def get_my_profile():
         return {}
     custs = fetch_sheet("Customers")
     return next((c for c in custs if get_val(c, "Username") == str(st.session_state.cust_user)), {})
-
-import streamlit.components.v1 as components
 
 # Auto-Detect Phone Screen Width & Redirect Parent Frame to ?mobile=1
 if st.query_params.get("mobile") != "1":

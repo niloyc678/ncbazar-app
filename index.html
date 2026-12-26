@@ -35,7 +35,9 @@
                 if (match && match[1]) {
                     const url = match[1].replace(/\/$/, "");
                     const frame = document.getElementById('storeFrame');
-                    frame.src = url + "/?embed=true";
+                    // Phone ba choto screen hole auto mobile=1 pathabe
+                    const isMobile = window.innerWidth <= 768 || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+                    frame.src = isMobile ? (url + "/?embed=true&mobile=1") : (url + "/?embed=true");
                     frame.onload = () => { document.getElementById('loader').style.display = 'none'; };
                 }
             });
