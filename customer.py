@@ -5,6 +5,8 @@ import time
 from datetime import datetime, timedelta
 from concurrent.futures import ThreadPoolExecutor
 import links
+import mobile_view
+
 
 st.set_page_config(page_title="NcBazar - Online Shopping Mega Store", page_icon="🛍️", layout="wide")
 
@@ -236,6 +238,26 @@ def get_my_profile():
         return {}
     custs = fetch_sheet("Customers")
     return next((c for c in custs if get_val(c, "Username") == str(st.session_state.cust_user)), {})
+
+# Auto-Detect Phone Screen Width & Switch to Daraz Mobile App View
+st.markdown("""
+<script>
+if (window.innerWidth <= 768 && !window.location.search.includes('mobile=1')) {
+    const url = new URL(window.location);
+    url.searchParams.set('mobile', '1');
+    window.location.replace(url);
+}
+</script>
+""", unsafe_allow_html=True)
+
+if st.query_params.get("mobile") == "1":
+    mobile_view.render_mobile_app(
+        products, product_map, all_payments, all_vouchers, all_reviews, my_wishlist,
+        CURRENCY, DELIVERY_CHARGE, FREE_DELIVERY_LIMIT, DEFAULT_PAY_COUNTRY, SELLER_URL,
+        get_val, get_my_profile, open_auth_modal, go_to, post_live_data, deduct_product_stocks, fetch_sheet, fetch_sheet_fresh
+    )
+    st.stop()
+
 
 st.markdown('<div class="nc-util-marker"></div>', unsafe_allow_html=True)
 u_sp, u1, u2, u3, u4, u5 = st.columns([2.5, 1.4, 1.4, 1.4, 2.0, 1.3])
