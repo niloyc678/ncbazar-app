@@ -87,6 +87,20 @@ if "pending_payment_order" not in st.session_state:
 if "lang" not in st.session_state:
     st.session_state.lang = "EN"
 
+if getattr(st, "user", None) and getattr(st.user, "is_logged_in", False) and not st.session_state.cust_user:
+    g_email = st.user.email
+    g_name = getattr(st.user, "name", g_email.split("@")[0])
+    customers = fetch_sheet("Customers")
+    existing = next((c for c in customers if str(c.get("Email")) == g_email or str(c.get("Username")) == g_email), None)
+    if not existing:
+        post_live_data({"sheet": "Customers", "action": "add", "row": [g_email, "GOOGLE_OAUTH", "Customer", g_name, "Active", g_email, "", "", ""]})
+    st.session_state.cust_user = g_email
+    st.session_state.cust_name = g_name
+    st.query_params["user"] = g_email
+    st.query_params["name"] = g_name
+    st.rerun()
+
+
 def go_to(target_page, subpage="manage"):
     st.session_state.page = target_page
     st.session_state.account_subpage = subpage
@@ -95,7 +109,6 @@ def go_to(target_page, subpage="manage"):
 @st.dialog("Welcome to NcBazar", width="small")
 def open_auth_modal(default_mode="login"):
     if default_mode == "signup":
-        st.markdown("### 📝 Create your NcBazar Account")
         with st.form("modal_signup_form", clear_on_submit=True):
             r_phone = st.text_input("Phone Number *", placeholder="Please enter your phone number")
             r_name = st.text_input("Full Name *", placeholder="Enter your first and last name")
@@ -103,7 +116,7 @@ def open_auth_modal(default_mode="login"):
             r_pass = st.text_input("Password *", type="password", placeholder="Minimum 4 characters")
             if st.form_submit_button("SIGN UP", type="primary", use_container_width=True):
                 if not r_phone or not r_name or not r_pass:
-                    st.error("⚠️ Please fill in Phone Number, Full Name, and Password!")
+                    st.error("⚠️ Fill in Phone, Name, and Password!")
                 else:
                     st.cache_data.clear()
                     customers = fetch_sheet("Customers")
@@ -123,27 +136,22 @@ def open_auth_modal(default_mode="login"):
             with st.form("modal_login_pwd"):
                 l_user = st.text_input("Phone or Email", label_visibility="collapsed", placeholder="Please enter your Phone or Email")
                 l_pass = st.text_input("Password", type="password", label_visibility="collapsed", placeholder="Please enter your password")
-                st.markdown("<div style='text-align:right; font-size:12px; color:#757575; margin-bottom:8px;'>Forgot password?</div>", unsafe_allow_html=True)
                 if st.form_submit_button("LOGIN", type="primary", use_container_width=True):
                     st.cache_data.clear()
                     customers = fetch_sheet("Customers")
                     found = next((c for c in customers if (str(c.get("Username")) == l_user.strip() or str(c.get("Email")) == l_user.strip()) and str(c.get("Password")) == l_pass.strip()), None)
-                    if found:
-                        if found.get("Status") == "Active":
-                            st.session_state.cust_user = found.get("Username")
-                            st.session_state.cust_name = found.get("ShopName")
-                            st.query_params["user"] = found.get("Username")
-                            st.query_params["name"] = found.get("ShopName")
-                            st.rerun()
-                        else:
-                            st.error("🚫 Account suspended. Contact Customer Care.")
+                    if found and found.get("Status") == "Active":
+                        st.session_state.cust_user = found.get("Username")
+                        st.session_state.cust_name = found.get("ShopName")
+                        st.query_params["user"] = found.get("Username")
+                        st.query_params["name"] = found.get("ShopName")
+                        st.rerun()
                     else:
                         st.error("❌ Incorrect Phone/Email or Password!")
 
         with tab_ph:
             with st.form("modal_login_phone"):
                 p_num = st.text_input("Mobile Number", label_visibility="collapsed", placeholder="Please enter your Phone Number")
-                p_name = st.text_input("Display Name", label_visibility="collapsed", placeholder="Your Name (For new users)")
                 if st.form_submit_button("LOGIN WITH PHONE", type="primary", use_container_width=True):
                     if len(p_num.strip()) < 6:
                         st.error("⚠️ Enter a valid phone number!")
@@ -155,41 +163,28 @@ def open_auth_modal(default_mode="login"):
                             st.session_state.cust_user = existing.get("Username")
                             st.session_state.cust_name = existing.get("ShopName")
                         else:
-                            d_name = p_name.strip() or p_num.strip()
-                            post_live_data({"sheet": "Customers", "action": "add", "row": [p_num.strip(), "OTP_LOGIN", "Customer", d_name, "Active", "", "", "", ""]})
+                            post_live_data({"sheet": "Customers", "action": "add", "row": [p_num.strip(), "OTP_LOGIN", "Customer", p_num.strip(), "Active", "", "", "", ""]})
                             st.session_state.cust_user = p_num.strip()
-                            st.session_state.cust_name = d_name
+                            st.session_state.cust_name = p_num.strip()
                         st.query_params["user"] = st.session_state.cust_user
                         st.query_params["name"] = st.session_state.cust_name
                         st.rerun()
 
-        st.markdown("<div style='text-align:center; color:#757575; font-size:12px; margin:10px 0 6px 0;'>Or, login with</div>", unsafe_allow_html=True)
+        st.markdown("<div style='text-align:center; color:#757575; font-size:12px; margin:8px 0 4px 0;'>Or, login with</div>", unsafe_allow_html=True)
         g_c, f_c = st.columns(2)
-        if g_c.button("🇬 Google", use_container_width=True):
-            st.session_state.modal_social = "Google"
-        if f_c.button("🇫 Facebook", use_container_width=True):
-            st.session_state.modal_social = "Facebook"
+        with g_c:
+            if st.button("🇬 Google", key="oauth_google_btn", use_container_width=True):
+                try:
+                    st.login("google")
+                except Exception:
+                    st.info("⚙️ Configure Google OAuth in Streamlit Secrets to enable 1-tap Gmail login.")
+        with f_c:
+            if st.button("🇫 Facebook", key="oauth_fb_btn", use_container_width=True):
+                try:
+                    st.login("facebook")
+                except Exception:
+                    st.info("⚙️ Configure Facebook OAuth in Streamlit Secrets.")
 
-        if st.session_state.get("modal_social"):
-            prov = st.session_state.modal_social
-            with st.form("modal_social_form"):
-                s_mail = st.text_input(f"{prov} Email Address *")
-                s_nm = st.text_input("Display Name *", value="NcBazar Shopper")
-                if st.form_submit_button(f"Continue with {prov}", type="primary", use_container_width=True):
-                    if "@" in s_mail:
-                        customers = fetch_sheet("Customers")
-                        ex = next((c for c in customers if str(c.get("Email")) == s_mail.strip()), None)
-                        if ex:
-                            st.session_state.cust_user = ex.get("Username")
-                            st.session_state.cust_name = ex.get("ShopName")
-                        else:
-                            post_live_data({"sheet": "Customers", "action": "add", "row": [s_mail.strip(), f"{prov}_AUTO", "Customer", s_nm.strip(), "Active", s_mail.strip(), "", "", ""]})
-                            st.session_state.cust_user = s_mail.strip()
-                            st.session_state.cust_name = s_nm.strip()
-                        st.query_params["user"] = st.session_state.cust_user
-                        st.query_params["name"] = st.session_state.cust_name
-                        st.session_state.modal_social = None
-                        st.rerun()
 
 data_map = fetch_all_parallel(["Settings", "Products", "PaymentMethods", "Vouchers", "Wishlist", "Reviews"])
 settings_dict = {str(item["Key"]): str(item["Value"]) for item in data_map["Settings"] if "Key" in item}
