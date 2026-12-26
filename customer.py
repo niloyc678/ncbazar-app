@@ -6,18 +6,14 @@ from datetime import datetime, timedelta
 from concurrent.futures import ThreadPoolExecutor
 import links
 
-# 1. NcBazar Page Setup
 st.set_page_config(page_title="NcBazar - Online Shopping Mega Store", page_icon="🛍️", layout="wide")
 
-# 2. Call Links from links.py
 API_URL = links.sheetsLink
 SELLER_URL = getattr(links, "sellersLink", "#")
 
-# 3. Load Shared Exact Daraz CSS from style.css
 with open("style.css") as f:
     st.markdown(f"<style>{f.read()}</style>", unsafe_allow_html=True)
 
-# 100ms Instant Cache
 @st.cache_data(ttl=60, show_spinner=False)
 def fetch_sheet(sheet_name):
     try:
@@ -50,7 +46,6 @@ def post_live_data(payload):
     except Exception:
         return False
 
-# Auto-deduct stock from Products tab (Column 7 = Stock)
 def deduct_product_stocks(ordered_items_dict):
     fresh_products = fetch_sheet_fresh("Products")
     fresh_map = {str(p.get("ID")): p for p in fresh_products}
@@ -67,7 +62,6 @@ def deduct_product_stocks(ordered_items_dict):
                 "value": str(new_stock)
             })
 
-# 4. Persistent Session & Navigation State
 if "cust_user" not in st.session_state:
     st.session_state.cust_user = st.query_params.get("user")
 if "cust_name" not in st.session_state:
@@ -85,7 +79,7 @@ if "direct_buy" not in st.session_state:
 if "applied_voucher" not in st.session_state:
     st.session_state.applied_voucher = None
 if "account_subpage" not in st.session_state:
-    st.session_state.account_subpage = "menu"
+    st.session_state.account_subpage = "manage"
 if "bot_history" not in st.session_state:
     st.session_state.bot_history = [{"role": "bot", "text": "Hi! I am NcBot 🤖. Ask me about **Delivery**, **Payment**, **Returns**, or **Order Tracking**!"}]
 if "pending_payment_order" not in st.session_state:
@@ -93,12 +87,110 @@ if "pending_payment_order" not in st.session_state:
 if "lang" not in st.session_state:
     st.session_state.lang = "EN"
 
-def go_to(target_page, subpage="menu"):
+def go_to(target_page, subpage="manage"):
     st.session_state.page = target_page
     st.session_state.account_subpage = subpage
     st.rerun()
 
-# 5. Parallel Load Store Data
+@st.dialog("Welcome to NcBazar", width="small")
+def open_auth_modal(default_mode="login"):
+    if default_mode == "signup":
+        st.markdown("### 📝 Create your NcBazar Account")
+        with st.form("modal_signup_form", clear_on_submit=True):
+            r_phone = st.text_input("Phone Number *", placeholder="Please enter your phone number")
+            r_name = st.text_input("Full Name *", placeholder="Enter your first and last name")
+            r_email = st.text_input("Email Address (Optional)", placeholder="email@example.com")
+            r_pass = st.text_input("Password *", type="password", placeholder="Minimum 4 characters")
+            if st.form_submit_button("SIGN UP", type="primary", use_container_width=True):
+                if not r_phone or not r_name or not r_pass:
+                    st.error("⚠️ Please fill in Phone Number, Full Name, and Password!")
+                else:
+                    st.cache_data.clear()
+                    customers = fetch_sheet("Customers")
+                    if any(str(c.get("Username")) == r_phone.strip() for c in customers):
+                        st.error("❌ Phone Number already registered!")
+                    else:
+                        row_data = [r_phone.strip(), r_pass.strip(), "Customer", r_name.strip(), "Active", r_email.strip(), "Select", "2000-01-01", ""]
+                        if post_live_data({"sheet": "Customers", "action": "add", "row": row_data}):
+                            st.session_state.cust_user = r_phone.strip()
+                            st.session_state.cust_name = r_name.strip()
+                            st.query_params["user"] = r_phone.strip()
+                            st.query_params["name"] = r_name.strip()
+                            st.rerun()
+    else:
+        tab_pwd, tab_ph = st.tabs(["Password", "Phone Number"])
+        with tab_pwd:
+            with st.form("modal_login_pwd"):
+                l_user = st.text_input("Phone or Email", label_visibility="collapsed", placeholder="Please enter your Phone or Email")
+                l_pass = st.text_input("Password", type="password", label_visibility="collapsed", placeholder="Please enter your password")
+                st.markdown("<div style='text-align:right; font-size:12px; color:#757575; margin-bottom:8px;'>Forgot password?</div>", unsafe_allow_html=True)
+                if st.form_submit_button("LOGIN", type="primary", use_container_width=True):
+                    st.cache_data.clear()
+                    customers = fetch_sheet("Customers")
+                    found = next((c for c in customers if (str(c.get("Username")) == l_user.strip() or str(c.get("Email")) == l_user.strip()) and str(c.get("Password")) == l_pass.strip()), None)
+                    if found:
+                        if found.get("Status") == "Active":
+                            st.session_state.cust_user = found.get("Username")
+                            st.session_state.cust_name = found.get("ShopName")
+                            st.query_params["user"] = found.get("Username")
+                            st.query_params["name"] = found.get("ShopName")
+                            st.rerun()
+                        else:
+                            st.error("🚫 Account suspended. Contact Customer Care.")
+                    else:
+                        st.error("❌ Incorrect Phone/Email or Password!")
+
+        with tab_ph:
+            with st.form("modal_login_phone"):
+                p_num = st.text_input("Mobile Number", label_visibility="collapsed", placeholder="Please enter your Phone Number")
+                p_name = st.text_input("Display Name", label_visibility="collapsed", placeholder="Your Name (For new users)")
+                if st.form_submit_button("LOGIN WITH PHONE", type="primary", use_container_width=True):
+                    if len(p_num.strip()) < 6:
+                        st.error("⚠️ Enter a valid phone number!")
+                    else:
+                        st.cache_data.clear()
+                        customers = fetch_sheet("Customers")
+                        existing = next((c for c in customers if str(c.get("Username")) == p_num.strip()), None)
+                        if existing:
+                            st.session_state.cust_user = existing.get("Username")
+                            st.session_state.cust_name = existing.get("ShopName")
+                        else:
+                            d_name = p_name.strip() or p_num.strip()
+                            post_live_data({"sheet": "Customers", "action": "add", "row": [p_num.strip(), "OTP_LOGIN", "Customer", d_name, "Active", "", "", "", ""]})
+                            st.session_state.cust_user = p_num.strip()
+                            st.session_state.cust_name = d_name
+                        st.query_params["user"] = st.session_state.cust_user
+                        st.query_params["name"] = st.session_state.cust_name
+                        st.rerun()
+
+        st.markdown("<div style='text-align:center; color:#757575; font-size:12px; margin:10px 0 6px 0;'>Or, login with</div>", unsafe_allow_html=True)
+        g_c, f_c = st.columns(2)
+        if g_c.button("🇬 Google", use_container_width=True):
+            st.session_state.modal_social = "Google"
+        if f_c.button("🇫 Facebook", use_container_width=True):
+            st.session_state.modal_social = "Facebook"
+
+        if st.session_state.get("modal_social"):
+            prov = st.session_state.modal_social
+            with st.form("modal_social_form"):
+                s_mail = st.text_input(f"{prov} Email Address *")
+                s_nm = st.text_input("Display Name *", value="NcBazar Shopper")
+                if st.form_submit_button(f"Continue with {prov}", type="primary", use_container_width=True):
+                    if "@" in s_mail:
+                        customers = fetch_sheet("Customers")
+                        ex = next((c for c in customers if str(c.get("Email")) == s_mail.strip()), None)
+                        if ex:
+                            st.session_state.cust_user = ex.get("Username")
+                            st.session_state.cust_name = ex.get("ShopName")
+                        else:
+                            post_live_data({"sheet": "Customers", "action": "add", "row": [s_mail.strip(), f"{prov}_AUTO", "Customer", s_nm.strip(), "Active", s_mail.strip(), "", "", ""]})
+                            st.session_state.cust_user = s_mail.strip()
+                            st.session_state.cust_name = s_nm.strip()
+                        st.query_params["user"] = st.session_state.cust_user
+                        st.query_params["name"] = st.session_state.cust_name
+                        st.session_state.modal_social = None
+                        st.rerun()
+
 data_map = fetch_all_parallel(["Settings", "Products", "PaymentMethods", "Vouchers", "Wishlist", "Reviews"])
 settings_dict = {str(item["Key"]): str(item["Value"]) for item in data_map["Settings"] if "Key" in item}
 
@@ -120,20 +212,52 @@ def get_my_profile():
     custs = fetch_sheet("Customers")
     return next((c for c in custs if str(c.get("Username")) == str(st.session_state.cust_user)), {})
 
-# 6. EXACT DARAZ TOP UTILITY BAR (#F85606)
-st.markdown(f"""
-<div class="nc-top-utility">
-    <span>SAVE MORE ON APP</span>
-    <a href="{SELLER_URL}" target="_blank" style="color: #FFFFFF; text-decoration: none; font-weight: 700;">BECOME A SELLER</a>
-    <span>HELP & SUPPORT</span>
-    <span>CHANGE LANGUAGE</span>
-</div>
-""", unsafe_allow_html=True)
+st.markdown('<div class="nc-util-marker"></div>', unsafe_allow_html=True)
+u_sp, u1, u2, u3, u4, u5 = st.columns([2.5, 1.4, 1.4, 1.4, 2.0, 1.3])
+with u1:
+    st.button("SAVE MORE ON APP", key="ut_app", use_container_width=True)
+with u2:
+    st.markdown(f'<div style="text-align:center; padding-top:2px;"><a href="{SELLER_URL}" target="_blank" style="color:#FFFFFF; text-decoration:none; font-size:11.5px; font-weight:500;">BECOME A SELLER</a></div>', unsafe_allow_html=True)
+with u3:
+    if st.button("HELP & SUPPORT", key="ut_help", use_container_width=True):
+        if st.session_state.cust_user:
+            go_to("account", "help")
+        else:
+            open_auth_modal("login")
+with u4:
+    if st.session_state.cust_user:
+        acc_label = f"{str(st.session_state.cust_user).upper()}'S ACCOUNT"
+        with st.popover(acc_label, use_container_width=True):
+            if st.button("😊 Manage My Account", key="pop_manage", use_container_width=True):
+                go_to("account", "manage")
+            if st.button("📦 My Orders", key="pop_orders", use_container_width=True):
+                go_to("account", "orders")
+            if st.button("❤️ My Wishlist & Followed Stores", key="pop_wish", use_container_width=True):
+                go_to("account", "wishlist")
+            if st.button("⭐ My Reviews", key="pop_rev", use_container_width=True):
+                go_to("account", "reviews")
+            if st.button("❌ My Returns & Cancellations", key="pop_ret", use_container_width=True):
+                go_to("account", "returns")
+            st.divider()
+            if st.button("🚪 Log out", key="pop_logout", use_container_width=True):
+                st.session_state.cust_user = None
+                st.session_state.cust_name = None
+                st.query_params.clear()
+                go_to("home")
+    else:
+        ul1, ul2 = st.columns(2)
+        if ul1.button("LOGIN", key="ut_login", use_container_width=True):
+            open_auth_modal("login")
+        if ul2.button("SIGN UP", key="ut_signup", use_container_width=True):
+            open_auth_modal("signup")
+with u5:
+    if st.button("भाषा परिवर्तन" if st.session_state.lang == "EN" else "CHANGE LANGUAGE", key="ut_lang", use_container_width=True):
+        st.session_state.lang = "नेपाली" if st.session_state.lang == "EN" else "EN"
+        st.rerun()
 
-# 7. EXACT DARAZ ORANGE HEADER WITH CLICKABLE "NcBazar" LOGO
 total_cart_qty = sum(st.session_state.cart.values())
-st.markdown('<div class="nc-header-box">', unsafe_allow_html=True)
-h_logo, h_search, h_cart, h_auth, h_lang = st.columns([1.8, 4.3, 1.1, 1.8, 1.0])
+st.markdown('<div class="nc-main-header-marker"></div>', unsafe_allow_html=True)
+h_logo, h_search, h_sbtn, h_cart = st.columns([1.8, 5.8, 0.7, 1.2])
 
 with h_logo:
     if st.button("🛍️ NcBazar", key="logo_home_btn", type="primary", use_container_width=True):
@@ -144,164 +268,19 @@ with h_logo:
         st.rerun()
 
 with h_search:
-    search_q = st.text_input("Search", label_visibility="collapsed", placeholder="🔍 Search in NcBazar (Watch, Shoes, Electronics, Fashion)...")
+    search_q = st.text_input("Search", label_visibility="collapsed", placeholder="Search in NcBazar")
+
+with h_sbtn:
+    st.button("🔍", key="top_search_icon", type="secondary", use_container_width=True)
 
 with h_cart:
     if st.button(f"🛒 {total_cart_qty}", key="top_cart_btn", type="primary", use_container_width=True):
         if not st.session_state.cust_user:
-            go_to("login")
+            open_auth_modal("login")
         else:
             go_to("cart")
 
-with h_auth:
-    if st.session_state.cust_user:
-        if st.button(f"👤 {str(st.session_state.cust_name)[:10]}", key="top_acc_btn", type="primary", use_container_width=True):
-            go_to("account", "menu")
-    else:
-        b_l, b_s = st.columns(2)
-        if b_l.button("LOGIN", key="top_login_btn", type="primary", use_container_width=True):
-            go_to("login")
-        if b_s.button("SIGN UP", key="top_reg_btn", type="secondary", use_container_width=True):
-            go_to("register")
-
-with h_lang:
-    st.session_state.lang = st.selectbox("Lang", ["EN", "नेपाली", "বাংলা"], label_visibility="collapsed")
-st.markdown('</div>', unsafe_allow_html=True)
-
-# 8. MOBILE & DESKTOP QUICK NAVIGATION BAR
-nav1, nav2, nav3, nav4 = st.columns(4)
-with nav1:
-    if st.button("🏠 Home", use_container_width=True, type="primary" if st.session_state.page == "home" else "secondary"):
-        if st.session_state.page == "home":
-            st.cache_data.clear()
-        go_to("home")
-with nav2:
-    if st.button("📑 Categories", use_container_width=True, type="primary" if st.session_state.page == "categories" else "secondary"):
-        go_to("categories")
-with nav3:
-    if st.button(f"🛒 Cart ({total_cart_qty})", use_container_width=True, type="primary" if st.session_state.page == "cart" else "secondary"):
-        if not st.session_state.cust_user:
-            go_to("login")
-        else:
-            go_to("cart")
-with nav4:
-    if st.button("👤 Account", use_container_width=True, type="primary" if st.session_state.page == "account" else "secondary"):
-        if not st.session_state.cust_user:
-            go_to("login")
-        else:
-            go_to("account", "menu")
-
-st.write("")
-
-# ==============================================================================
-# PAGE: LOGIN PAGE
-# ==============================================================================
-if st.session_state.page == "login":
-    c1, c2, c3 = st.columns([1, 2.2, 1])
-    with c2:
-        with st.container(border=True):
-            st.markdown("### 🔐 Welcome to NcBazar! Please login.")
-            st.caption("Login with Phone/Email or one-click Social Auto-Login")
-            
-            with st.form("nc_login_form"):
-                l_user = st.text_input("Please enter your Phone Number or Email *", placeholder="e.g., 98XXXXXXXX or email@example.com")
-                l_pass = st.text_input("Please enter your password *", type="password", placeholder="Minimum 4 characters")
-                if st.form_submit_button("LOGIN", type="primary", use_container_width=True):
-                    st.cache_data.clear()
-                    customers = fetch_sheet("Customers")
-                    found = next((c for c in customers if (str(c.get("Username")) == l_user or str(c.get("Email")) == l_user) and str(c.get("Password")) == l_pass), None)
-                    if found:
-                        if found.get("Status") == "Active":
-                            st.session_state.cust_user = found.get("Username")
-                            st.session_state.cust_name = found.get("ShopName")
-                            st.query_params["user"] = found.get("Username")
-                            st.query_params["name"] = found.get("ShopName")
-                            go_to("home")
-                        else:
-                            st.error("🚫 Your account is suspended. Contact Customer Care.")
-                    else:
-                        st.error("❌ Incorrect Phone/Email or Password!")
-
-            st.markdown("<div style='text-align:center; color:#757575; font-size:12px; margin:8px 0;'>Or, login with</div>", unsafe_allow_html=True)
-            g_col, f_col = st.columns(2)
-            with g_col:
-                if st.button("🇬 Continue with Google", use_container_width=True):
-                    st.session_state.social_provider = "Google"
-            with f_col:
-                if st.button("🇫 Continue with Facebook", use_container_width=True):
-                    st.session_state.social_provider = "Facebook"
-
-            if st.session_state.get("social_provider"):
-                prov = st.session_state.social_provider
-                with st.form("social_auto_login_form"):
-                    st.info(f"⚡ **{prov} Auto-Login:** Enter your {prov} Email to sign in or auto-create account instantly:")
-                    s_email = st.text_input(f"{prov} Email Address *")
-                    s_name = st.text_input("Your Display Name *", value="NcBazar Shopper")
-                    if st.form_submit_button(f"✅ Continue with {prov}", type="primary", use_container_width=True):
-                        if "@" not in s_email:
-                            st.error("⚠️ Please enter a valid email address!")
-                        else:
-                            st.cache_data.clear()
-                            customers = fetch_sheet("Customers")
-                            existing = next((c for c in customers if str(c.get("Email")) == s_email or str(c.get("Username")) == s_email), None)
-                            if existing:
-                                st.session_state.cust_user = existing.get("Username")
-                                st.session_state.cust_name = existing.get("ShopName")
-                            else:
-                                post_live_data({"sheet": "Customers", "action": "add", "row": [s_email, f"{prov}_AUTO", "Customer", s_name, "Active", s_email, "", "", ""]})
-                                st.session_state.cust_user = s_email
-                                st.session_state.cust_name = s_name
-                            st.query_params["user"] = st.session_state.cust_user
-                            st.query_params["name"] = st.session_state.cust_name
-                            st.session_state.social_provider = None
-                            go_to("home")
-
-            st.divider()
-            if st.button("New member? Register here.", use_container_width=True):
-                go_to("register")
-
-# ==============================================================================
-# PAGE: REGISTER PAGE
-# ==============================================================================
-elif st.session_state.page == "register":
-    c1, c2, c3 = st.columns([1, 2.4, 1])
-    with c2:
-        with st.container(border=True):
-            st.markdown("### 📝 Create your NcBazar Account")
-            with st.form("nc_register_form", clear_on_submit=True):
-                rc1, rc2 = st.columns(2)
-                with rc1:
-                    r_phone = st.text_input("Phone Number *", placeholder="Please enter your phone number")
-                    r_email = st.text_input("Email Address (Optional)", placeholder="email@example.com")
-                    r_pass = st.text_input("Password *", type="password", placeholder="Minimum 4 characters")
-                with rc2:
-                    r_name = st.text_input("Full Name *", placeholder="Enter your first and last name")
-                    r_gender = st.selectbox("Gender", ["Select", "Male", "Female", "Other"])
-                    r_bday = st.date_input("Birthday", value=datetime(2000, 1, 1))
-                st.checkbox("I'd like to receive exclusive offers and promotions via SMS & Email", value=True)
-                
-                if st.form_submit_button("SIGN UP", type="primary", use_container_width=True):
-                    if not r_phone or not r_name or not r_pass:
-                        st.error("⚠️ Please fill in Phone Number, Full Name, and Password!")
-                    else:
-                        st.cache_data.clear()
-                        customers = fetch_sheet("Customers")
-                        if any(str(c.get("Username")) == r_phone for c in customers):
-                            st.error("❌ This Phone Number is already registered! Please Login.")
-                        else:
-                            row_data = [r_phone.strip(), r_pass.strip(), "Customer", r_name.strip(), "Active", r_email.strip(), r_gender, str(r_bday), ""]
-                            if post_live_data({"sheet": "Customers", "action": "add", "row": row_data}):
-                                st.success("🎉 Account Created Successfully! Redirecting to Login...")
-                                time.sleep(1.2)
-                                go_to("login")
-
-            if st.button("Already member? Login here.", use_container_width=True):
-                go_to("login")
-
-# ==============================================================================
-# PAGE: PRODUCT DETAIL PAGE
-# ==============================================================================
-elif st.session_state.page == "product_detail" and st.session_state.selected_pid in product_map:
+if st.session_state.page == "product_detail" and st.session_state.selected_pid in product_map:
     prod = product_map[st.session_state.selected_pid]
     pid = str(prod.get("ID"))
     avail_stock = int(float(prod.get("Stock", 0)))
@@ -342,7 +321,7 @@ elif st.session_state.page == "product_detail" and st.session_state.selected_pid
                 with b_buy:
                     if st.button("Buy Now", type="secondary", use_container_width=True):
                         if not st.session_state.cust_user:
-                            go_to("login")
+                            open_auth_modal("login")
                         else:
                             st.session_state.direct_buy = {"pid": pid, "qty": int(qty_sel)}
                             st.session_state.applied_voucher = None
@@ -350,11 +329,11 @@ elif st.session_state.page == "product_detail" and st.session_state.selected_pid
                 with b_add:
                     if st.button("Add to Cart", type="primary", use_container_width=True):
                         if not st.session_state.cust_user:
-                            go_to("login")
+                            open_auth_modal("login")
                         else:
                             st.session_state.cart[pid] = min(avail_stock, st.session_state.cart.get(pid, 0) + int(qty_sel))
                             st.success("✅ Added to Cart!")
-                            time.sleep(0.6)
+                            time.sleep(0.5)
                             st.rerun()
 
                 if st.session_state.cust_user:
@@ -393,12 +372,10 @@ elif st.session_state.page == "product_detail" and st.session_state.selected_pid
                     st.write(rv.get("Comment"))
                     st.divider()
 
-# ==============================================================================
-# PAGE: DARAZ CHECKOUT PAGE
-# ==============================================================================
 elif st.session_state.page == "checkout":
     if not st.session_state.cust_user:
-        go_to("login")
+        open_auth_modal("login")
+        st.stop()
 
     if st.session_state.direct_buy:
         d_pid = st.session_state.direct_buy["pid"]
@@ -546,10 +523,6 @@ elif st.session_state.page == "checkout":
                             "ordered_qty": ordered_qty_snapshot
                         }
                         go_to("payment_gateway")
-
-# ==============================================================================
-# PAGE: PAYMENT GATEWAY & 3-5 MIN AUTO-VERIFICATION
-# ==============================================================================
 elif st.session_state.page == "payment_gateway" and st.session_state.pending_payment_order:
     p_data = st.session_state.pending_payment_order
     pm_info = p_data["gateway_info"]
@@ -655,9 +628,6 @@ elif st.session_state.page == "payment_gateway" and st.session_state.pending_pay
                 st.session_state.pending_payment_order = None
                 go_to("checkout")
 
-# ==============================================================================
-# PAGE: CART PAGE
-# ==============================================================================
 elif st.session_state.page == "cart":
     st.markdown(f"### 🛒 My Cart ({total_cart_qty})")
     if total_cart_qty == 0:
@@ -692,200 +662,180 @@ elif st.session_state.page == "cart":
             if st.button("PROCEED TO CHECKOUT", type="primary", use_container_width=True):
                 st.session_state.direct_buy = None
                 go_to("checkout")
-
-# ==============================================================================
-# PAGE: MOBILE SPLIT-VIEW CATEGORIES PAGE
-# ==============================================================================
-elif st.session_state.page == "categories":
-    st.markdown("### 📑 Categories")
-    cat_left, cat_right = st.columns([1.2, 2.8])
-    cats = ["All", "Electronics", "Fashion", "Home & Living", "Gadgets", "Accessories", "Beauty & Health"]
-    with cat_left:
-        for ct in cats:
-            if st.button(ct, key=f"side_cat_{ct}", type="primary" if st.session_state.selected_cat == ct else "secondary", use_container_width=True):
-                st.session_state.selected_cat = ct
-                st.rerun()
-    with cat_right:
-        st.subheader(f"🏷️ {st.session_state.selected_cat}")
-        cat_prods = [p for p in products if st.session_state.selected_cat == "All" or p.get("Category") == st.session_state.selected_cat]
-        if len(cat_prods) == 0:
-            st.info("No products in this category yet.")
-        else:
-            g_cols = st.columns(3)
-            for idx, p in enumerate(cat_prods):
-                with g_cols[idx % 3]:
-                    with st.container(border=True):
-                        img_s = str(p.get("Image", ""))
-                        if img_s.startswith("data:image") or img_s.startswith("http"):
-                            st.image(img_s, use_container_width=True)
-                        st.write(f"**{p.get('Name')}**")
-                        st.markdown(f"<div class='nc-price-orange'>{CURRENCY} {float(p.get('Price', 0)):,.0f}</div>", unsafe_allow_html=True)
-                        if st.button("View", key=f"cat_v_{p['ID']}", use_container_width=True):
-                            st.session_state.selected_pid = str(p["ID"])
-                            go_to("product_detail")
-
-# ==============================================================================
-# PAGE: MY ACCOUNT & ALL MOBILE SUB-PAGES
-# ==============================================================================
 elif st.session_state.page == "account":
     if not st.session_state.cust_user:
-        go_to("login")
+        open_auth_modal("login")
+        st.stop()
 
     prof = get_my_profile()
     sub = st.session_state.account_subpage
+    all_orders = fetch_sheet("Orders")
+    my_orders = [o for o in all_orders if f"[@{st.session_state.cust_user}]" in str(o.get("CustomerName", ""))]
 
-    if sub != "menu":
-        if st.button("← Back to My Account"):
-            go_to("account", "menu")
+    side_col, main_col = st.columns([1.1, 3.4])
 
-    if sub == "menu":
-        with st.container(border=True):
-            a1, a2 = st.columns([4, 1])
-            a1.markdown(f"### 👤 Hello, {st.session_state.cust_name}")
-            a1.caption(f"Account ID: `{st.session_state.cust_user}` | Verified NcBazar Member")
-            if a2.button("🚪 Logout", use_container_width=True):
-                st.session_state.cust_user = None
-                st.session_state.cust_name = None
-                st.query_params.clear()
-                go_to("home")
+    with side_col:
+        st.markdown(f"**Hello, {st.session_state.cust_user}**")
+        st.success("✓ Verified Account")
 
-        st.markdown("#### 📦 My Orders")
-        o_c1, o_c2, o_c3, o_c4, o_c5 = st.columns(5)
-        if o_c1.button("💳 To Pay", use_container_width=True): go_to("account", "orders")
-        if o_c2.button("📦 To Ship", use_container_width=True): go_to("account", "orders")
-        if o_c3.button("🚚 To Receive", use_container_width=True): go_to("account", "orders")
-        if o_c4.button("⭐ To Review", use_container_width=True): go_to("account", "reviews")
-        if o_c5.button("↩️ Returns", use_container_width=True): go_to("account", "returns")
+        if st.button("Manage My Account", key="sb_manage", type="secondary" if sub == "manage" else "primary", use_container_width=True):
+            go_to("account", "manage")
+        if st.button("My Profile", key="sb_profile", use_container_width=True):
+            go_to("account", "profile")
+        if st.button("Address Book", key="sb_address", use_container_width=True):
+            go_to("account", "address")
+        if st.button("My Payment Options", key="sb_pay", use_container_width=True):
+            go_to("account", "payments")
 
-        st.markdown("#### 🛠️ My Services & Settings")
-        m1, m2, m3, m4 = st.columns(4)
-        if m1.button("🤖 Message (NcBot)", use_container_width=True): go_to("account", "ncbot")
-        if m2.button("🎟️ Vouchers", use_container_width=True): go_to("account", "vouchers")
-        if m3.button("❤️ My Wishlist", use_container_width=True): go_to("account", "wishlist")
-        if m4.button("📍 Address Book", use_container_width=True): go_to("account", "address")
+        st.markdown("**My Orders**")
+        if st.button("All Orders", key="sb_orders", use_container_width=True):
+            go_to("account", "orders")
+        if st.button("My Returns", key="sb_returns", use_container_width=True):
+            go_to("account", "returns")
+        if st.button("My Cancellations", key="sb_cancel", use_container_width=True):
+            go_to("account", "returns")
 
-        m5, m6, m7, m8 = st.columns(4)
-        if m5.button("💳 Payment Options", use_container_width=True): go_to("account", "payments")
-        if m6.button("👤 Account Info", use_container_width=True): go_to("account", "profile")
-        if m7.button("🎧 Help Center", use_container_width=True): go_to("account", "help")
-        if m8.button("📝 Feedback & Policies", use_container_width=True): go_to("account", "feedback")
+        if st.button("My Reviews", key="sb_reviews", use_container_width=True):
+            go_to("account", "reviews")
+        if st.button("My Wishlist & Followed Stores", key="sb_wish", use_container_width=True):
+            go_to("account", "wishlist")
+        st.link_button("Sell On NcBazar", SELLER_URL, use_container_width=True)
 
-    elif sub in ["orders", "returns"]:
-        st.subheader("📦 My Orders & Cancellations")
-        all_orders = fetch_sheet("Orders")
-        my_orders = [o for o in all_orders if f"[@{st.session_state.cust_user}]" in str(o.get("CustomerName", ""))]
-        if len(my_orders) == 0:
-            st.info("There are no orders placed yet.")
-        else:
-            for o in reversed(my_orders):
+    with main_col:
+        if sub == "manage":
+            st.markdown("### Manage My Account")
+            top_c1, top_c2 = st.columns([1.2, 2.2])
+            with top_c1:
                 with st.container(border=True):
-                    st.write(f"**Order ID:** `{o.get('OrderID')}` | **Status:** **{o.get('Status')}**")
-                    st.write(f"🛍️ {o.get('Items')} — **{CURRENCY} {o.get('Total')}** ({o.get('Payment')})")
-                    st.caption(f"📍 {o.get('City')}, {o.get('Address')} | 🕒 {o.get('Time')}")
-                    if o.get("Status") == "Pending":
-                        if st.button("❌ Cancel Order", key=f"cncl_{o['_rowIndex']}"):
-                            post_live_data({"sheet": "Orders", "action": "updateCell", "rowIndex": o["_rowIndex"], "colIndex": 9, "value": "Cancelled"})
+                    p_h1, p_h2 = st.columns([3, 1])
+                    p_h1.markdown("**Personal Profile**")
+                    if p_h2.button("EDIT", key="edit_prof_btn"):
+                        go_to("account", "profile")
+                    st.write(f"**{prof.get('ShopName') or st.session_state.cust_name}**")
+                    st.write(f"{st.session_state.cust_user}")
+                    st.checkbox("Receive marketing SMS", value=True, key="mkt_sms_chk")
+
+            with top_c2:
+                with st.container(border=True):
+                    a_h1, a_h2 = st.columns([4, 1])
+                    a_h1.markdown("**Address Book**")
+                    if a_h2.button("EDIT", key="edit_addr_btn"):
+                        go_to("account", "address")
+                    ab1, ab2 = st.columns(2)
+                    saved_addr = prof.get("Address") or "Bagmati Province - Kathmandu - Kirtipur"
+                    with ab1:
+                        st.caption("DEFAULT SHIPPING ADDRESS")
+                        st.write(f"**{prof.get('ShopName') or st.session_state.cust_name}**")
+                        st.caption(saved_addr)
+                        st.caption(f"(+977) {st.session_state.cust_user}")
+                    with ab2:
+                        st.caption("DEFAULT BILLING ADDRESS")
+                        st.write(f"**{prof.get('ShopName') or st.session_state.cust_name}**")
+                        st.caption(saved_addr)
+                        st.caption(f"(+977) {st.session_state.cust_user}")
+
+            with st.container(border=True):
+                st.markdown("**Recent Orders**")
+                if len(my_orders) == 0:
+                    st.info("No recent orders yet.")
+                else:
+                    rh1, rh2, rh3, rh4, rh5 = st.columns([1.8, 1.3, 2.5, 1.2, 1.0])
+                    rh1.caption("Order #")
+                    rh2.caption("Placed On")
+                    rh3.caption("Items")
+                    rh4.caption("Total")
+                    rh5.caption("Status")
+                    st.divider()
+                    for o in reversed(my_orders[-5:]):
+                        r1, r2, r3, r4, r5 = st.columns([1.8, 1.3, 2.5, 1.2, 1.0])
+                        r1.write(f"`{o.get('OrderID')}`")
+                        r2.write(str(o.get("Time", ""))[:10])
+                        r3.write(str(o.get("Items", ""))[:35])
+                        r4.write(f"**{CURRENCY} {o.get('Total')}**")
+                        r5.write(f"**{o.get('Status')}**")
+
+        elif sub in ["orders", "returns"]:
+            st.markdown("### 📦 My Orders, Returns & Cancellations")
+            if len(my_orders) == 0:
+                st.info("There are no orders placed yet.")
+            else:
+                for o in reversed(my_orders):
+                    with st.container(border=True):
+                        st.write(f"**Order ID:** `{o.get('OrderID')}` | **Status:** **{o.get('Status')}**")
+                        st.write(f"🛍️ {o.get('Items')} — **{CURRENCY} {o.get('Total')}** ({o.get('Payment')})")
+                        st.caption(f"📍 {o.get('City')}, {o.get('Address')} | 🕒 {o.get('Time')}")
+                        if o.get("Status") == "Pending":
+                            if st.button("❌ Cancel Order", key=f"cncl_{o['_rowIndex']}"):
+                                post_live_data({"sheet": "Orders", "action": "updateCell", "rowIndex": o["_rowIndex"], "colIndex": 9, "value": "Cancelled"})
+                                st.rerun()
+
+        elif sub in ["address", "profile"]:
+            st.markdown("### 👤 My Profile & Address Book")
+            with st.container(border=True):
+                with st.form("update_profile_form"):
+                    u_name = st.text_input("Full Name", value=prof.get("ShopName") or st.session_state.cust_name)
+                    u_email = st.text_input("Email", value=prof.get("Email", ""))
+                    u_addr = st.text_area("Default Delivery & Billing Address", value=prof.get("Address", ""))
+                    if st.form_submit_button("💾 Save Changes", type="primary", use_container_width=True):
+                        if prof.get("_rowIndex"):
+                            post_live_data({"sheet": "Customers", "action": "updateCell", "rowIndex": prof["_rowIndex"], "colIndex": 4, "value": u_name})
+                            post_live_data({"sheet": "Customers", "action": "updateCell", "rowIndex": prof["_rowIndex"], "colIndex": 6, "value": u_email})
+                            post_live_data({"sheet": "Customers", "action": "updateCell", "rowIndex": prof["_rowIndex"], "colIndex": 9, "value": u_addr})
+                            st.session_state.cust_name = u_name
+                            st.success("✅ Profile & Address Updated!")
+                            time.sleep(0.8)
+                            go_to("account", "manage")
+
+        elif sub == "payments":
+            st.markdown("### 💳 My Payment Options")
+            for pm in all_payments:
+                st.info(f"**{pm.get('MethodName')} ({pm.get('Country')})** — {pm.get('AccountDetails')}")
+
+        elif sub == "wishlist":
+            st.markdown("### ❤️ My Wishlist & Followed Stores")
+            w_prods = [p for p in products if str(p.get("ID")) in my_wishlist]
+            if len(w_prods) == 0:
+                st.info("Your wishlist is empty.")
+            else:
+                for p in w_prods:
+                    with st.container(border=True):
+                        st.write(f"**{p.get('Name')}** — {CURRENCY} {p.get('Price')}")
+                        if st.button("View Product", key=f"wv_{p['ID']}"):
+                            st.session_state.selected_pid = str(p["ID"])
+                            go_to("product_detail")
+
+        elif sub == "reviews":
+            st.markdown("### ⭐ My Reviews")
+            with st.form("submit_review_form", clear_on_submit=True):
+                r_prod = st.selectbox("Select Product", [f"{p['ID']} - {p['Name']}" for p in products] if products else ["No products"])
+                r_star = st.slider("Rating (Stars)", 1, 5, 5)
+                r_comm = st.text_area("Write your review *")
+                if st.form_submit_button("Submit Review", type="primary", use_container_width=True):
+                    if products and r_comm:
+                        pid_sel = r_prod.split(" - ")[0]
+                        post_live_data({"sheet": "Reviews", "action": "add", "row": ["ORD-REV", pid_sel, st.session_state.cust_name, str(r_star), r_comm, datetime.now().strftime("%Y-%m-%d")]})
+                        st.success("🎉 Thank you for your review!")
+
+        elif sub == "help":
+            st.markdown("### 🎧 Help Center & NcBot Support")
+            with st.container(border=True):
+                for msg in st.session_state.bot_history:
+                    if msg["role"] == "bot":
+                        st.info(f"🤖 **NcBot:** {msg['text']}")
+                    else:
+                        st.success(f"👤 **You:** {msg['text']}")
+                with st.form("support_ticket_form", clear_on_submit=True):
+                    s_msg = st.text_input("Ask NcBot or send a message to Customer Care...")
+                    if st.form_submit_button("Send", type="primary"):
+                        if s_msg:
+                            cid = f"CASE-{datetime.now().strftime('%H%M%S')}"
+                            post_live_data({"sheet": "Support", "action": "add", "row": [cid, st.session_state.cust_user, "General Help", s_msg, "", "Open", datetime.now().strftime("%Y-%m-%d %H:%M")]})
+                            st.session_state.bot_history.append({"role": "user", "text": s_msg})
+                            st.session_state.bot_history.append({"role": "bot", "text": f"Ticket `{cid}` created! Our support agent will reply shortly."})
                             st.rerun()
 
-    elif sub == "ncbot":
-        st.subheader("🤖 Virtual Assistant (NcBot)")
-        with st.container(border=True):
-            for msg in st.session_state.bot_history:
-                if msg["role"] == "bot":
-                    st.info(f"🤖 **NcBot:** {msg['text']}")
-                else:
-                    st.success(f"👤 **You:** {msg['text']}")
-            q1, q2, q3 = st.columns(3)
-            if q1.button("🚚 Delivery Time?", use_container_width=True):
-                st.session_state.bot_history.append({"role": "user", "text": "What is the delivery time?"})
-                st.session_state.bot_history.append({"role": "bot", "text": "Standard delivery takes 2–4 business days across Nepal, India & Bangladesh!"})
-                st.rerun()
-            if q2.button("💳 Payment Verification?", use_container_width=True):
-                st.session_state.bot_history.append({"role": "user", "text": "How does Trx ID verification work?"})
-                st.session_state.bot_history.append({"role": "bot", "text": "After sending payment, enter your SMS Trx ID. Our team verifies it within 3–5 minutes!"})
-                st.rerun()
-            if q3.button("↩️ Return Policy?", use_container_width=True):
-                st.session_state.bot_history.append({"role": "user", "text": "How do I return an item?"})
-                st.session_state.bot_history.append({"role": "bot", "text": "You can request a free return within 14 days from My Orders -> Returns!"})
-                st.rerun()
-
-    elif sub == "vouchers":
-        st.subheader("🎟️ Available NcBazar Vouchers")
-        if len(all_vouchers) == 0:
-            st.info("There are no vouchers yet.")
-        else:
-            for v in all_vouchers:
-                st.success(f"🎟️ Code: **`{v.get('Code')}`** — Save **{CURRENCY} {v.get('Discount')}** (Min Order: {CURRENCY} {v.get('MinOrder')})")
-
-    elif sub == "wishlist":
-        st.subheader("❤️ My Wishlist")
-        w_prods = [p for p in products if str(p.get("ID")) in my_wishlist]
-        if len(w_prods) == 0:
-            st.info("Your wishlist is empty.")
-        else:
-            for p in w_prods:
-                with st.container(border=True):
-                    st.write(f"**{p.get('Name')}** — {CURRENCY} {p.get('Price')}")
-                    if st.button("View Product", key=f"wv_{p['ID']}"):
-                        st.session_state.selected_pid = str(p["ID"])
-                        go_to("product_detail")
-
-    elif sub in ["address", "profile"]:
-        st.subheader("👤 Account Information & Address Book")
-        with st.container(border=True):
-            with st.form("update_profile_form"):
-                u_name = st.text_input("Full Name", value=prof.get("ShopName") or st.session_state.cust_name)
-                u_email = st.text_input("Email", value=prof.get("Email", ""))
-                u_gender = st.selectbox("Gender", ["Male", "Female", "Other"], index=0)
-                u_addr = st.text_area("Default Delivery & Billing Address", value=prof.get("Address", ""))
-                if st.form_submit_button("💾 Save Changes", type="primary", use_container_width=True):
-                    if prof.get("_rowIndex"):
-                        post_live_data({"sheet": "Customers", "action": "updateCell", "rowIndex": prof["_rowIndex"], "colIndex": 4, "value": u_name})
-                        post_live_data({"sheet": "Customers", "action": "updateCell", "rowIndex": prof["_rowIndex"], "colIndex": 6, "value": u_email})
-                        post_live_data({"sheet": "Customers", "action": "updateCell", "rowIndex": prof["_rowIndex"], "colIndex": 9, "value": u_addr})
-                        st.session_state.cust_name = u_name
-                        st.success("✅ Profile & Address Updated!")
-
-    elif sub == "payments":
-        st.subheader("💳 Available Payment Methods")
-        for pm in all_payments:
-            st.info(f"**{pm.get('MethodName')} ({pm.get('Country')})** — {pm.get('AccountDetails')}")
-
-    elif sub == "reviews":
-        st.subheader("⭐ Write a Product Review")
-        with st.form("submit_review_form", clear_on_submit=True):
-            r_prod = st.selectbox("Select Product", [f"{p['ID']} - {p['Name']}" for p in products] if products else ["No products"])
-            r_star = st.slider("Rating (Stars)", 1, 5, 5)
-            r_comm = st.text_area("Write your review *")
-            if st.form_submit_button("Submit Review", type="primary", use_container_width=True):
-                if products and r_comm:
-                    pid_sel = r_prod.split(" - ")[0]
-                    post_live_data({"sheet": "Reviews", "action": "add", "row": ["ORD-REV", pid_sel, st.session_state.cust_name, str(r_star), r_comm, datetime.now().strftime("%Y-%m-%d")]})
-                    st.success("🎉 Thank you for your review!")
-
-    elif sub in ["help", "feedback"]:
-        st.subheader("🎧 Help Center, Feedback & Privacy Policy")
-        with st.form("support_ticket_form", clear_on_submit=True):
-            s_type = st.selectbox("Topic", ["Order / Payment Issue", "App Feedback / Suggestion", "Return / Refund Help"])
-            s_msg = st.text_area("Describe your issue or feedback *")
-            if st.form_submit_button("Submit to Customer Care", type="primary", use_container_width=True):
-                if s_msg:
-                    cid = f"CASE-{datetime.now().strftime('%H%M%S')}"
-                    post_live_data({"sheet": "Support", "action": "add", "row": [cid, st.session_state.cust_user, s_type, s_msg, "", "Open", datetime.now().strftime("%Y-%m-%d %H:%M")]})
-                    st.success(f"✅ Submitted! Case ID: `{cid}`")
-        with st.expander("📜 NcBazar Privacy Policy & Terms"):
-            st.write("NcBazar protects your personal information, phone number, and delivery address strictly for order fulfillment and customer support.")
-
-# ==============================================================================
-# DEFAULT PAGE: EXACT DARAZ HOMEPAGE
-# ==============================================================================
 else:
-    st.markdown("""
-    <div class="nc-hero-card">
-        <h1>🛍️ NcBazar MEGA SALE — UP TO 70% OFF!</h1>
-        <p>Free Delivery • Genuine Brands • Cash on Delivery & Instant Digital Payments</p>
-    </div>
-    """, unsafe_allow_html=True)
+    st.markdown('<div class="nc-hero-card"><h1>🛍️ NcBazar MEGA SALE — UP TO 70% OFF!</h1><p>Free Delivery • Genuine Brands • Cash on Delivery & Instant Digital Payments</p></div>', unsafe_allow_html=True)
 
     q_cols = st.columns(5)
     quick_items = [
@@ -956,30 +906,10 @@ else:
                         with b2:
                             if st.button("🛒 Cart", type="primary", key=f"h_cart_{pid}", use_container_width=True):
                                 if not st.session_state.cust_user:
-                                    go_to("login")
+                                    open_auth_modal("login")
                                 else:
                                     st.session_state.cart[pid] = min(avail_stock, st.session_state.cart.get(pid, 0) + 1)
                                     st.rerun()
 
-# ==============================================================================
-# EXACT DARAZ FOOTER
-# ==============================================================================
-st.markdown("""
-<div class="nc-footer-wrap">
-    <div style="display:flex; flex-wrap:wrap; justify-content:space-between; gap:20px;">
-        <div>
-            <div class="nc-footer-title">Customer Care</div>
-            <div>Help Center • How to Buy • Returns & Refunds • Contact Us</div>
-        </div>
-        <div>
-            <div class="nc-footer-title">NcBazar</div>
-            <div>About NcBazar • Careers • NcBazar Blog • Terms & Conditions • Privacy Policy</div>
-        </div>
-        <div>
-            <div class="nc-footer-title">Payment Methods</div>
-            <div>💵 Cash on Delivery • 📱 eSewa • 📱 Khalti • 🏦 Bank Transfer</div>
-        </div>
-    </div>
-    <div style="margin-top:14px; font-size:12px; color:#757575;">© 2026 NcBazar Official — All Rights Reserved.</div>
-</div>
-""", unsafe_allow_html=True)
+st.divider()
+st.caption("© 2026 NcBazar Official — Customer Care | Help Center | Returns & Refunds | Terms & Conditions | Privacy Policy")
