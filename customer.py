@@ -239,16 +239,30 @@ def get_my_profile():
     custs = fetch_sheet("Customers")
     return next((c for c in custs if get_val(c, "Username") == str(st.session_state.cust_user)), {})
 
-# Auto-Detect Phone Screen Width & Switch to Daraz Mobile App View
-st.markdown("""
-<script>
-if (window.innerWidth <= 768 && !window.location.search.includes('mobile=1')) {
-    const url = new URL(window.location);
-    url.searchParams.set('mobile', '1');
-    window.location.replace(url);
-}
-</script>
-""", unsafe_allow_html=True)
+import streamlit.components.v1 as components
+
+# Auto-Detect Phone Screen Width & Redirect Parent Frame to ?mobile=1
+if st.query_params.get("mobile") != "1":
+    components.html("""
+    <script>
+    try {
+        const w = window.top.innerWidth || window.innerWidth;
+        if (w <= 768) {
+            const topUrl = new URL(window.top.location.href);
+            if (topUrl.searchParams.get('mobile') !== '1') {
+                topUrl.searchParams.set('mobile', '1');
+                window.top.location.replace(topUrl.toString());
+            }
+        }
+    } catch (e) {
+        if (window.innerWidth <= 768) {
+            const url = new URL(window.location.href);
+            url.searchParams.set('mobile', '1');
+            window.location.replace(url.toString());
+        }
+    }
+    </script>
+    """, height=0)
 
 if st.query_params.get("mobile") == "1":
     mobile_view.render_mobile_app(
