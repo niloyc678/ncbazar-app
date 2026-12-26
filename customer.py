@@ -6,29 +6,39 @@ from datetime import datetime, timedelta
 from concurrent.futures import ThreadPoolExecutor
 import links
 
+# 1. Customer Store Page Setup
 st.set_page_config(page_title="NcBazar - Online Shopping Mega Store", page_icon="🛍️", layout="wide")
 
 API_URL = links.sheetsLink
 SELLER_URL = getattr(links, "sellersLink", "#")
 
-with open("style.css") as f:
-    st.markdown(f"<style>{f.read()}</style>", unsafe_allow_html=True)
+# 2. Safe CSS Load
+try:
+    with open("style.css") as f:
+        st.markdown(f"<style>{f.read()}</style>", unsafe_allow_html=True)
+except FileNotFoundError:
+    pass
 
-@st.cache_data(ttl=60, show_spinner=False)
+# Google Sheet theke data anar function (Timeout 30s jate Base64 image thakleo load hoy)
+@st.cache_data(ttl=30, show_spinner=False)
 def fetch_sheet(sheet_name):
     try:
-        res = requests.get(f"{API_URL}?sheet={sheet_name}", timeout=8)
+        res = requests.get(f"{API_URL}?sheet={sheet_name}", timeout=30)
         if res.status_code == 200:
-            return res.json()
+            data = res.json()
+            if isinstance(data, list):
+                return data
     except Exception:
         pass
     return []
 
 def fetch_sheet_fresh(sheet_name):
     try:
-        res = requests.get(f"{API_URL}?sheet={sheet_name}", timeout=8)
+        res = requests.get(f"{API_URL}?sheet={sheet_name}", timeout=30)
         if res.status_code == 200:
-            return res.json()
+            data = res.json()
+            if isinstance(data, list):
+                return data
     except Exception:
         pass
     return []
@@ -40,19 +50,26 @@ def fetch_all_parallel(sheet_list):
 
 def post_live_data(payload):
     try:
-        res = requests.post(API_URL, data=json.dumps(payload), timeout=8)
+        res = requests.post(API_URL, data=json.dumps(payload), timeout=15)
         st.cache_data.clear()
         return res.status_code == 200
     except Exception:
         return False
 
+# Smart column reader (Space ba capital/small letter mismatch handle kore)
+def get_val(row_dict, target_key, default=""):
+    for k, v in row_dict.items():
+        if str(k).strip().lower() == target_key.lower():
+            return str(v).strip()
+    return default
+
 def deduct_product_stocks(ordered_items_dict):
     fresh_products = fetch_sheet_fresh("Products")
-    fresh_map = {str(p.get("ID")): p for p in fresh_products}
+    fresh_map = {get_val(p, "ID"): p for p in fresh_products}
     for pid, bought_qty in ordered_items_dict.items():
         if pid in fresh_map:
             prod = fresh_map[pid]
-            cur_stock = int(float(prod.get("Stock", 0)))
+            cur_stock = int(float(get_val(prod, "Stock", "0") or 0))
             new_stock = max(0, cur_stock - int(bought_qty))
             post_live_data({
                 "sheet": "Products",
@@ -62,6 +79,7 @@ def deduct_product_stocks(ordered_items_dict):
                 "value": str(new_stock)
             })
 
+# 3. Session States
 if "cust_user" not in st.session_state:
     st.session_state.cust_user = st.query_params.get("user")
 if "cust_name" not in st.session_state:
@@ -87,11 +105,12 @@ if "pending_payment_order" not in st.session_state:
 if "lang" not in st.session_state:
     st.session_state.lang = "EN"
 
+# Google OAuth Check
 if getattr(st, "user", None) and getattr(st.user, "is_logged_in", False) and not st.session_state.cust_user:
     g_email = st.user.email
     g_name = getattr(st.user, "name", g_email.split("@")[0])
     customers = fetch_sheet("Customers")
-    existing = next((c for c in customers if str(c.get("Email")) == g_email or str(c.get("Username")) == g_email), None)
+    existing = next((c for c in customers if get_val(c, "Email") == g_email or get_val(c, "Username") == g_email), None)
     if not existing:
         post_live_data({"sheet": "Customers", "action": "add", "row": [g_email, "GOOGLE_OAUTH", "Customer", g_name, "Active", g_email, "", "", ""]})
     st.session_state.cust_user = g_email
@@ -99,7 +118,6 @@ if getattr(st, "user", None) and getattr(st.user, "is_logged_in", False) and not
     st.query_params["user"] = g_email
     st.query_params["name"] = g_name
     st.rerun()
-
 
 def go_to(target_page, subpage="manage"):
     st.session_state.page = target_page
@@ -115,12 +133,12 @@ def open_auth_modal(default_mode="login"):
             r_email = st.text_input("Email Address (Optional)", placeholder="email@example.com")
             r_pass = st.text_input("Password *", type="password", placeholder="Minimum 4 characters")
             if st.form_submit_button("SIGN UP", type="primary", use_container_width=True):
-                if not r_phone or not r_name or not r_pass:
+                if not r_phone.strip() or not r_name.strip() or not r_pass.strip():
                     st.error("⚠️ Fill in Phone, Name, and Password!")
                 else:
                     st.cache_data.clear()
                     customers = fetch_sheet("Customers")
-                    if any(str(c.get("Username")) == r_phone.strip() for c in customers):
+                    if any(get_val(c, "Username") == r_phone.strip() for c in customers):
                         st.error("❌ Phone Number already registered!")
                     else:
                         row_data = [r_phone.strip(), r_pass.strip(), "Customer", r_name.strip(), "Active", r_email.strip(), "Select", "2000-01-01", ""]
@@ -139,12 +157,12 @@ def open_auth_modal(default_mode="login"):
                 if st.form_submit_button("LOGIN", type="primary", use_container_width=True):
                     st.cache_data.clear()
                     customers = fetch_sheet("Customers")
-                    found = next((c for c in customers if (str(c.get("Username")) == l_user.strip() or str(c.get("Email")) == l_user.strip()) and str(c.get("Password")) == l_pass.strip()), None)
-                    if found and found.get("Status") == "Active":
-                        st.session_state.cust_user = found.get("Username")
-                        st.session_state.cust_name = found.get("ShopName")
-                        st.query_params["user"] = found.get("Username")
-                        st.query_params["name"] = found.get("ShopName")
+                    found = next((c for c in customers if (get_val(c, "Username") == l_user.strip() or get_val(c, "Email") == l_user.strip()) and get_val(c, "Password") == l_pass.strip()), None)
+                    if found and get_val(found, "Status").lower() == "active":
+                        st.session_state.cust_user = get_val(found, "Username")
+                        st.session_state.cust_name = get_val(found, "ShopName")
+                        st.query_params["user"] = st.session_state.cust_user
+                        st.query_params["name"] = st.session_state.cust_name
                         st.rerun()
                     else:
                         st.error("❌ Incorrect Phone/Email or Password!")
@@ -158,10 +176,10 @@ def open_auth_modal(default_mode="login"):
                     else:
                         st.cache_data.clear()
                         customers = fetch_sheet("Customers")
-                        existing = next((c for c in customers if str(c.get("Username")) == p_num.strip()), None)
+                        existing = next((c for c in customers if get_val(c, "Username") == p_num.strip()), None)
                         if existing:
-                            st.session_state.cust_user = existing.get("Username")
-                            st.session_state.cust_name = existing.get("ShopName")
+                            st.session_state.cust_user = get_val(existing, "Username")
+                            st.session_state.cust_name = get_val(existing, "ShopName")
                         else:
                             post_live_data({"sheet": "Customers", "action": "add", "row": [p_num.strip(), "OTP_LOGIN", "Customer", p_num.strip(), "Active", "", "", "", ""]})
                             st.session_state.cust_user = p_num.strip()
@@ -185,28 +203,30 @@ def open_auth_modal(default_mode="login"):
                 except Exception:
                     st.info("⚙️ Configure Facebook OAuth in Streamlit Secrets.")
 
-
+# 4. Load Store Data
 data_map = fetch_all_parallel(["Settings", "Products", "PaymentMethods", "Vouchers", "Wishlist", "Reviews"])
-settings_dict = {str(item["Key"]): str(item["Value"]) for item in data_map["Settings"] if "Key" in item}
+settings_dict = {get_val(item, "Key"): get_val(item, "Value") for item in data_map["Settings"] if get_val(item, "Key")}
 
 CURRENCY = settings_dict.get("currency", "Rs.")
-DELIVERY_CHARGE = int(float(settings_dict.get("delivery_charge", 120)))
-FREE_DELIVERY_LIMIT = int(float(settings_dict.get("free_delivery_limit", 2000)))
+DELIVERY_CHARGE = int(float(settings_dict.get("delivery_charge", "120") or 120))
+FREE_DELIVERY_LIMIT = int(float(settings_dict.get("free_delivery_limit", "2000") or 2000))
 DEFAULT_PAY_COUNTRY = settings_dict.get("default_payment_country", "Nepal")
 
-products = [p for p in data_map["Products"] if p.get("Status") == "Approved"]
-product_map = {str(p.get("ID")): p for p in products}
-all_payments = [pm for pm in data_map["PaymentMethods"] if pm.get("Status") == "Active"]
-all_vouchers = [v for v in data_map["Vouchers"] if v.get("Status") == "Active"]
+# Approved products filter (Case-insensitive)
+products = [p for p in data_map["Products"] if get_val(p, "Status").lower() == "approved"]
+product_map = {get_val(p, "ID"): p for p in products}
+all_payments = [pm for pm in data_map["PaymentMethods"] if get_val(pm, "Status").lower() == "active"]
+all_vouchers = [v for v in data_map["Vouchers"] if get_val(v, "Status").lower() == "active"]
 all_reviews = data_map["Reviews"]
-my_wishlist = [str(w.get("ProductID")) for w in data_map["Wishlist"] if str(w.get("Username")) == str(st.session_state.cust_user)]
+my_wishlist = [get_val(w, "ProductID") for w in data_map["Wishlist"] if get_val(w, "Username") == str(st.session_state.cust_user)]
 
 def get_my_profile():
     if not st.session_state.cust_user:
         return {}
     custs = fetch_sheet("Customers")
-    return next((c for c in custs if str(c.get("Username")) == str(st.session_state.cust_user)), {})
+    return next((c for c in custs if get_val(c, "Username") == str(st.session_state.cust_user)), {})
 
+# 5. Top Utility Bar (Single Clean Instance)
 st.markdown('<div class="nc-util-marker"></div>', unsafe_allow_html=True)
 u_sp, u1, u2, u3, u4, u5 = st.columns([2.5, 1.4, 1.4, 1.4, 2.0, 1.3])
 with u1:
@@ -250,71 +270,7 @@ with u5:
         st.session_state.lang = "नेपाली" if st.session_state.lang == "EN" else "EN"
         st.rerun()
 
-total_cart_qty = sum(st.session_state.cart.values())
-st.markdown('<div class="nc-main-header-marker"></div>', unsafe_allow_html=True)
-h_logo, h_search, h_sbtn, h_cart = st.columns([1.8, 5.8, 0.7, 1.2])
-
-with h_logo:
-    if st.button("🛍️ NcBazar", key="logo_home_btn", type="primary", use_container_width=True):
-        if st.session_state.page == "home":
-            st.cache_data.clear()
-        st.session_state.page = "home"
-        st.session_state.selected_cat = "All"
-        st.rerun()
-
-with h_search:
-    search_q = st.text_input("Search", label_visibility="collapsed", placeholder="Search in NcBazar")
-
-with h_sbtn:
-    st.button("🔍", key="top_search_icon", type="secondary", use_container_width=True)
-
-with h_cart:
-    if st.button(f"🛒 {total_cart_qty}", key="top_cart_btn", type="primary", use_container_width=True):
-        if not st.session_state.cust_user:
-            open_auth_modal("login")
-            st.markdown('<div class="nc-util-marker"></div>', unsafe_allow_html=True)
-u_sp, u1, u2, u3, u4, u5 = st.columns([2.5, 1.4, 1.4, 1.4, 2.0, 1.3])
-with u1:
-    st.button("SAVE MORE ON APP", key="ut_app", use_container_width=True)
-with u2:
-    st.markdown(f'<div style="text-align:center; padding-top:2px;"><a href="{SELLER_URL}" target="_blank" style="color:#FFFFFF; text-decoration:none; font-size:11.5px; font-weight:500;">BECOME A SELLER</a></div>', unsafe_allow_html=True)
-with u3:
-    if st.button("HELP & SUPPORT", key="ut_help", use_container_width=True):
-        if st.session_state.cust_user:
-            go_to("account", "help")
-        else:
-            open_auth_modal("login")
-with u4:
-    if st.session_state.cust_user:
-        acc_label = f"{str(st.session_state.cust_user).upper()}'S ACCOUNT"
-        with st.popover(acc_label, use_container_width=True):
-            if st.button("😊 Manage My Account", key="pop_manage", use_container_width=True):
-                go_to("account", "manage")
-            if st.button("📦 My Orders", key="pop_orders", use_container_width=True):
-                go_to("account", "orders")
-            if st.button("❤️ My Wishlist & Followed Stores", key="pop_wish", use_container_width=True):
-                go_to("account", "wishlist")
-            if st.button("⭐ My Reviews", key="pop_rev", use_container_width=True):
-                go_to("account", "reviews")
-            if st.button("❌ My Returns & Cancellations", key="pop_ret", use_container_width=True):
-                go_to("account", "returns")
-            st.divider()
-            if st.button("🚪 Log out", key="pop_logout", use_container_width=True):
-                st.session_state.cust_user = None
-                st.session_state.cust_name = None
-                st.query_params.clear()
-                go_to("home")
-    else:
-        ul1, ul2 = st.columns(2)
-        if ul1.button("LOGIN", key="ut_login", use_container_width=True):
-            open_auth_modal("login")
-        if ul2.button("SIGN UP", key="ut_signup", use_container_width=True):
-            open_auth_modal("signup")
-with u5:
-    if st.button("भाषा परिवर्तन" if st.session_state.lang == "EN" else "CHANGE LANGUAGE", key="ut_lang", use_container_width=True):
-        st.session_state.lang = "नेपाली" if st.session_state.lang == "EN" else "EN"
-        st.rerun()
-
+# 6. Main Header Bar (Single Clean Instance)
 total_cart_qty = sum(st.session_state.cart.values())
 st.markdown('<div class="nc-main-header-marker"></div>', unsafe_allow_html=True)
 h_logo, h_search, h_sbtn, h_cart = st.columns([1.8, 5.8, 0.7, 1.2])
@@ -340,12 +296,13 @@ with h_cart:
         else:
             go_to("cart")
 
+# 7. Page Routing
 if st.session_state.page == "product_detail" and st.session_state.selected_pid in product_map:
     prod = product_map[st.session_state.selected_pid]
-    pid = str(prod.get("ID"))
-    avail_stock = int(float(prod.get("Stock", 0)))
-    old_p = float(prod.get("OldPrice", 0))
-    new_p = float(prod.get("Price", 0))
+    pid = get_val(prod, "ID")
+    avail_stock = int(float(get_val(prod, "Stock", "0") or 0))
+    old_p = float(get_val(prod, "OldPrice", "0") or 0)
+    new_p = float(get_val(prod, "Price", "0") or 0)
     disc = int(((old_p - new_p) / old_p) * 100) if old_p > new_p else 0
 
     if st.button("← Back to Store"):
@@ -354,23 +311,23 @@ if st.session_state.page == "product_detail" and st.session_state.selected_pid i
     with st.container(border=True):
         col_img, col_info, col_del = st.columns([1.4, 2.0, 1.3])
         with col_img:
-            img_src = str(prod.get("Image", ""))
+            img_src = get_val(prod, "Image")
             if img_src.startswith("data:image") or img_src.startswith("http"):
                 st.image(img_src, use_container_width=True)
             else:
                 st.info("🖼️ Product Image")
 
         with col_info:
-            st.markdown(f"### {prod.get('Name')}")
-            prod_revs = [r for r in all_reviews if str(r.get("ProductID")) == pid]
-            avg_star = sum(int(float(r.get("Rating", 5))) for r in prod_revs) / len(prod_revs) if prod_revs else 5.0
-            st.markdown(f"<span class='nc-star-row'>{'★' * int(round(avg_star))}</span> <span class='nc-star-count'>({len(prod_revs)} Ratings) | Brand: <b>{prod.get('Seller')}</b></span>", unsafe_allow_html=True)
+            st.markdown(f"### {get_val(prod, 'Name')}")
+            prod_revs = [r for r in all_reviews if get_val(r, "ProductID") == pid]
+            avg_star = sum(int(float(get_val(r, "Rating", "5") or 5)) for r in prod_revs) / len(prod_revs) if prod_revs else 5.0
+            st.markdown(f"<span class='nc-star-row'>{'★' * int(round(avg_star))}</span> <span class='nc-star-count'>({len(prod_revs)} Ratings) | Brand: <b>{get_val(prod, 'Seller')}</b></span>", unsafe_allow_html=True)
             st.divider()
             st.markdown(f"<div class='nc-price-orange'>{CURRENCY} {new_p:,.0f}</div>", unsafe_allow_html=True)
             if disc > 0:
                 st.markdown(f"<span class='nc-old-price'>{CURRENCY} {old_p:,.0f}</span> <span class='nc-disc-text'>-{disc}%</span>", unsafe_allow_html=True)
             st.write("")
-            st.write(f"**Category:** {prod.get('Category')} | **Available Stock:** {avail_stock} units")
+            st.write(f"**Category:** {get_val(prod, 'Category')} | **Available Stock:** {avail_stock} units")
             
             qty_sel = st.number_input("Quantity", min_value=1, max_value=max(1, avail_stock), value=1, key="pd_qty")
             st.write("")
@@ -408,7 +365,7 @@ if st.session_state.page == "product_detail" and st.session_state.selected_pid i
             st.markdown("<div style='background:#FAFAFA; padding:12px; border-radius:6px; border:1px solid #EEE;'>", unsafe_allow_html=True)
             st.caption("DELIVERY OPTIONS")
             prof = get_my_profile()
-            user_addr = prof.get("Address") or "Bagmati, Kathmandu, Kirtipur"
+            user_addr = get_val(prof, "Address") or "Bagmati, Kathmandu, Kirtipur"
             st.write(f"📍 **{user_addr}**")
             est_date = (datetime.now() + timedelta(days=3)).strftime("%d %b")
             st.write(f"🚚 **Standard Delivery** ({CURRENCY} {DELIVERY_CHARGE}) — Guaranteed by {est_date}")
@@ -422,14 +379,14 @@ if st.session_state.page == "product_detail" and st.session_state.selected_pid i
     with st.container(border=True):
         t_desc, t_rev = st.tabs(["📄 Product Details", f"⭐ Ratings & Reviews ({len(prod_revs)})"])
         with t_desc:
-            st.write(prod.get("Desc"))
+            st.write(get_val(prod, "Desc"))
         with t_rev:
             if len(prod_revs) == 0:
                 st.info("No reviews yet for this product.")
             else:
                 for rv in reversed(prod_revs):
-                    st.markdown(f"{'⭐' * int(float(rv.get('Rating', 5)))} — **{rv.get('Username')}** *({rv.get('Time')})*")
-                    st.write(rv.get("Comment"))
+                    st.markdown(f"{'⭐' * int(float(get_val(rv, 'Rating', '5') or 5))} — **{get_val(rv, 'Username')}** *({get_val(rv, 'Time')})*")
+                    st.write(get_val(rv, "Comment"))
                     st.divider()
 
 elif st.session_state.page == "checkout":
@@ -456,8 +413,8 @@ elif st.session_state.page == "checkout":
     for pid, qty in checkout_items.items():
         if pid in product_map:
             it = product_map[pid]
-            subtotal += float(it.get("Price", 0)) * qty
-            p_reg = str(it.get("PaymentCountry", "Default"))
+            subtotal += float(get_val(it, "Price", "0") or 0) * qty
+            p_reg = get_val(it, "PaymentCountry", "Default")
             if p_reg and p_reg not in ["Default", "None", ""]:
                 target_country = p_reg
 
@@ -465,18 +422,18 @@ elif st.session_state.page == "checkout":
     voucher_disc = 0
     if st.session_state.applied_voucher:
         v_obj = st.session_state.applied_voucher
-        if subtotal >= float(v_obj.get("MinOrder", 0)):
-            voucher_disc = float(v_obj.get("Discount", 0))
+        if subtotal >= float(get_val(v_obj, "MinOrder", "0") or 0):
+            voucher_disc = float(get_val(v_obj, "Discount", "0") or 0)
 
     grand_total = max(0.0, subtotal + shipping - voucher_disc)
 
     with chk_left:
         with st.container(border=True):
             st.markdown("**Shipping Address**")
-            c_name = st.text_input("Recipient Full Name *", value=prof.get("ShopName") or st.session_state.cust_name)
+            c_name = st.text_input("Recipient Full Name *", value=get_val(prof, "ShopName") or st.session_state.cust_name)
             c_phone = st.text_input("Mobile Number *", value=st.session_state.cust_user if str(st.session_state.cust_user).isdigit() else "")
             c_city = st.text_input("City / Area *", value="Kathmandu")
-            c_addr = st.text_input("Full Street Address *", value=prof.get("Address") or "Kirtipur, Ward 10")
+            c_addr = st.text_input("Full Street Address *", value=get_val(prof, "Address") or "Kirtipur, Ward 10")
             st.markdown(f"<span class='nc-home-badge'>HOME</span> <b>{c_name}</b> ({c_phone}) — {c_city}, {c_addr}", unsafe_allow_html=True)
 
         with st.container(border=True):
@@ -488,12 +445,12 @@ elif st.session_state.page == "checkout":
                 if pid in product_map:
                     it = product_map[pid]
                     p1, p2, p3 = st.columns([1, 3.5, 1.5])
-                    img_s = str(it.get("Image", ""))
+                    img_s = get_val(it, "Image")
                     if img_s.startswith("data:image") or img_s.startswith("http"):
                         p1.image(img_s, use_container_width=True)
-                    p2.write(f"**{it.get('Name')}**")
-                    p2.caption(f"Seller: {it.get('Seller')}")
-                    p3.markdown(f"<div class='nc-price-orange'>{CURRENCY} {float(it.get('Price', 0)):,.0f}</div><small>Qty: {qty}</small>", unsafe_allow_html=True)
+                    p2.write(f"**{get_val(it, 'Name')}**")
+                    p2.caption(f"Seller: {get_val(it, 'Seller')}")
+                    p3.markdown(f"<div class='nc-price-orange'>{CURRENCY} {float(get_val(it, 'Price', '0') or 0):,.0f}</div><small>Qty: {qty}</small>", unsafe_allow_html=True)
 
     with chk_right:
         with st.container(border=True):
@@ -501,14 +458,14 @@ elif st.session_state.page == "checkout":
             v_col1, v_col2 = st.columns([2.5, 1.2])
             v_code_in = v_col1.text_input("Voucher Code", label_visibility="collapsed", placeholder="Enter Store/NcBazar Code")
             if v_col2.button("APPLY", type="secondary", use_container_width=True):
-                matched_v = next((v for v in all_vouchers if str(v.get("Code", "")).strip().upper() == v_code_in.strip().upper()), None)
+                matched_v = next((v for v in all_vouchers if get_val(v, "Code").upper() == v_code_in.strip().upper()), None)
                 if matched_v:
-                    if subtotal >= float(matched_v.get("MinOrder", 0)):
+                    if subtotal >= float(get_val(matched_v, "MinOrder", "0") or 0):
                         st.session_state.applied_voucher = matched_v
-                        st.success(f"🎉 Voucher `{matched_v['Code']}` applied!")
+                        st.success(f"🎉 Voucher `{get_val(matched_v, 'Code')}` applied!")
                         st.rerun()
                     else:
-                        st.error(f"⚠️ Minimum order {CURRENCY} {matched_v['MinOrder']} required!")
+                        st.error(f"⚠️ Minimum order {CURRENCY} {get_val(matched_v, 'MinOrder')} required!")
                 else:
                     st.error("❌ Invalid or expired voucher code!")
 
@@ -522,13 +479,13 @@ elif st.session_state.page == "checkout":
             st.caption("VAT included, where applicable")
 
             st.divider()
-            applicable_gateways = [pm for pm in all_payments if str(pm.get("Country")).lower() == target_country.lower()]
-            gateway_map = {f"{pm['MethodName']}": pm for pm in applicable_gateways}
+            applicable_gateways = [pm for pm in all_payments if get_val(pm, "Country").lower() == target_country.lower()]
+            gateway_map = {f"{get_val(pm, 'MethodName')}": pm for pm in applicable_gateways}
             payment_options = ["Cash on Delivery (COD)"] + list(gateway_map.keys())
             pay_m = st.radio(f"Select Payment Method ({target_country})", payment_options)
 
             if st.button("Proceed to Pay", type="primary", use_container_width=True):
-                if not c_name or not c_phone or not c_city or not c_addr:
+                if not c_name.strip() or not c_phone.strip() or not c_city.strip() or not c_addr.strip():
                     st.error("⚠️ Please fill in all shipping address fields!")
                 else:
                     seller_groups = {}
@@ -536,11 +493,11 @@ elif st.session_state.page == "checkout":
                     for p, q in ordered_qty_snapshot.items():
                         if p in product_map:
                             prod = product_map[p]
-                            s_name = str(prod.get("Seller", "NcBazar"))
+                            s_name = get_val(prod, "Seller", "NcBazar")
                             if s_name not in seller_groups:
                                 seller_groups[s_name] = {"items": [], "sub": 0}
-                            seller_groups[s_name]["items"].append(f"{prod['Name']} (x{q})")
-                            seller_groups[s_name]["sub"] += float(prod["Price"]) * q
+                            seller_groups[s_name]["items"].append(f"{get_val(prod, 'Name')} (x{q})")
+                            seller_groups[s_name]["sub"] += float(get_val(prod, "Price", "0") or 0) * q
 
                     seller_orders = {}
                     idx_count = 1
@@ -583,13 +540,14 @@ elif st.session_state.page == "checkout":
                             "ordered_qty": ordered_qty_snapshot
                         }
                         go_to("payment_gateway")
+
 elif st.session_state.page == "payment_gateway" and st.session_state.pending_payment_order:
     p_data = st.session_state.pending_payment_order
     pm_info = p_data["gateway_info"]
     paid_so_far = float(p_data.get("paid_so_far", 0.0))
     remaining_due = max(0.0, float(p_data["grand_total"]) - paid_so_far)
 
-    st.markdown(f"### 💳 Complete Payment via {pm_info['MethodName']} ({pm_info['Country']})")
+    st.markdown(f"### 💳 Complete Payment via {get_val(pm_info, 'MethodName')} ({get_val(pm_info, 'Country')})")
 
     if p_data.get("pay_alert_msg"):
         if p_data.get("pay_alert_type") == "partial":
@@ -600,12 +558,12 @@ elif st.session_state.page == "payment_gateway" and st.session_state.pending_pay
     pay_c1, pay_c2 = st.columns([1.5, 2.5])
     with pay_c1:
         with st.container(border=True):
-            qr_link = str(pm_info.get("QR_Image", ""))
+            qr_link = get_val(pm_info, "QR_Image")
             if qr_link.startswith("http") or qr_link.startswith("data:image"):
-                st.image(qr_link, caption=f"Scan to Pay via {pm_info['MethodName']}", use_container_width=True)
+                st.image(qr_link, caption=f"Scan to Pay via {get_val(pm_info, 'MethodName')}", use_container_width=True)
             else:
                 st.warning("📷 No QR Image uploaded for this method.")
-            st.success(f"**Receiving Account Details:**\n\n{pm_info['AccountDetails']}")
+            st.success(f"**Receiving Account Details:**\n\n{get_val(pm_info, 'AccountDetails')}")
             if len(p_data.get("verified_trxs", [])) > 0:
                 st.info(f"✅ **Verified Trx:** {', '.join(p_data['verified_trxs'])}")
 
@@ -633,7 +591,7 @@ elif st.session_state.page == "payment_gateway" and st.session_state.pending_pay
                         prog_bar.progress(min(int((elapsed / max_wait_sec) * 100), 100))
                         all_trx = fetch_sheet_fresh("Transactions")
                         for tx in all_trx:
-                            if str(tx.get("TrxID", "")).strip().upper() == clean_input and str(tx.get("Status", "")).strip() == "Unused":
+                            if get_val(tx, "TrxID").upper() == clean_input and get_val(tx, "Status").lower() == "unused":
                                 matched_row = tx
                                 break
                         if matched_row is not None:
@@ -643,7 +601,7 @@ elif st.session_state.page == "payment_gateway" and st.session_state.pending_pay
                     prog_bar.empty()
 
                     if matched_row is not None:
-                        raw_amt = str(matched_row.get("Amount", "0")).strip()
+                        raw_amt = get_val(matched_row, "Amount", "0")
                         db_amt = float(raw_amt) if raw_amt.replace('.', '', 1).isdigit() else 0.0
                         actual_paid = remaining_due if db_amt == 0 else db_amt
 
@@ -671,7 +629,7 @@ elif st.session_state.page == "payment_gateway" and st.session_state.pending_pay
                             all_trxs_list = p_data.get("verified_trxs", []) + [f"{clean_input} ({CURRENCY} {actual_paid:,.0f})"]
                             trx_summary = " + ".join(all_trxs_list)
                             for s_id, o_info in p_data["seller_orders"].items():
-                                row_data = [o_info["order_id"], p_data["cust_tag"], p_data["phone"], p_data["city"], p_data["addr"], o_info["items_str"], o_info["total"], f"{pm_info['MethodName']} (Paid | Trx: {trx_summary})", "Confirmed", p_data["time"], s_id]
+                                row_data = [o_info["order_id"], p_data["cust_tag"], p_data["phone"], p_data["city"], p_data["addr"], o_info["items_str"], o_info["total"], f"{get_val(pm_info, 'MethodName')} (Paid | Trx: {trx_summary})", "Confirmed", p_data["time"], s_id]
                                 post_live_data({"sheet": "Orders", "action": "add", "row": row_data})
                             deduct_product_stocks(p_data.get("ordered_qty", {}))
                             st.session_state.direct_buy = None
@@ -701,11 +659,11 @@ elif st.session_state.page == "cart":
             for pid, qty in list(st.session_state.cart.items()):
                 if pid in product_map:
                     it = product_map[pid]
-                    max_s = int(float(it.get("Stock", 0)))
-                    p_tot = float(it.get("Price", 0)) * qty
+                    max_s = int(float(get_val(it, "Stock", "0") or 0))
+                    p_tot = float(get_val(it, "Price", "0") or 0) * qty
                     sub += p_tot
                     c1, c2, c3, c4, c5 = st.columns([3.5, 1.5, 0.8, 0.8, 0.8])
-                    c1.write(f"**{it.get('Name')}**")
+                    c1.write(f"**{get_val(it, 'Name')}**")
                     c2.markdown(f"<span class='nc-price-orange'>{CURRENCY} {p_tot:,.0f}</span>", unsafe_allow_html=True)
                     if c3.button("➖", key=f"cm_{pid}"):
                         if st.session_state.cart[pid] > 1:
@@ -722,6 +680,7 @@ elif st.session_state.page == "cart":
             if st.button("PROCEED TO CHECKOUT", type="primary", use_container_width=True):
                 st.session_state.direct_buy = None
                 go_to("checkout")
+
 elif st.session_state.page == "account":
     if not st.session_state.cust_user:
         open_auth_modal("login")
@@ -730,7 +689,7 @@ elif st.session_state.page == "account":
     prof = get_my_profile()
     sub = st.session_state.account_subpage
     all_orders = fetch_sheet("Orders")
-    my_orders = [o for o in all_orders if f"[@{st.session_state.cust_user}]" in str(o.get("CustomerName", ""))]
+    my_orders = [o for o in all_orders if f"[@{st.session_state.cust_user}]" in get_val(o, "CustomerName")]
 
     side_col, main_col = st.columns([1.1, 3.4])
 
@@ -771,7 +730,7 @@ elif st.session_state.page == "account":
                     p_h1.markdown("**Personal Profile**")
                     if p_h2.button("EDIT", key="edit_prof_btn"):
                         go_to("account", "profile")
-                    st.write(f"**{prof.get('ShopName') or st.session_state.cust_name}**")
+                    st.write(f"**{get_val(prof, 'ShopName') or st.session_state.cust_name}**")
                     st.write(f"{st.session_state.cust_user}")
                     st.checkbox("Receive marketing SMS", value=True, key="mkt_sms_chk")
 
@@ -782,15 +741,15 @@ elif st.session_state.page == "account":
                     if a_h2.button("EDIT", key="edit_addr_btn"):
                         go_to("account", "address")
                     ab1, ab2 = st.columns(2)
-                    saved_addr = prof.get("Address") or "Bagmati Province - Kathmandu - Kirtipur"
+                    saved_addr = get_val(prof, "Address") or "Bagmati Province - Kathmandu - Kirtipur"
                     with ab1:
                         st.caption("DEFAULT SHIPPING ADDRESS")
-                        st.write(f"**{prof.get('ShopName') or st.session_state.cust_name}**")
+                        st.write(f"**{get_val(prof, 'ShopName') or st.session_state.cust_name}**")
                         st.caption(saved_addr)
                         st.caption(f"(+977) {st.session_state.cust_user}")
                     with ab2:
                         st.caption("DEFAULT BILLING ADDRESS")
-                        st.write(f"**{prof.get('ShopName') or st.session_state.cust_name}**")
+                        st.write(f"**{get_val(prof, 'ShopName') or st.session_state.cust_name}**")
                         st.caption(saved_addr)
                         st.caption(f"(+977) {st.session_state.cust_user}")
 
@@ -808,11 +767,11 @@ elif st.session_state.page == "account":
                     st.divider()
                     for o in reversed(my_orders[-5:]):
                         r1, r2, r3, r4, r5 = st.columns([1.8, 1.3, 2.5, 1.2, 1.0])
-                        r1.write(f"`{o.get('OrderID')}`")
-                        r2.write(str(o.get("Time", ""))[:10])
-                        r3.write(str(o.get("Items", ""))[:35])
-                        r4.write(f"**{CURRENCY} {o.get('Total')}**")
-                        r5.write(f"**{o.get('Status')}**")
+                        r1.write(f"`{get_val(o, 'OrderID')}`")
+                        r2.write(get_val(o, "Time")[:10])
+                        r3.write(get_val(o, "Items")[:35])
+                        r4.write(f"**{CURRENCY} {get_val(o, 'Total')}**")
+                        r5.write(f"**{get_val(o, 'Status')}**")
 
         elif sub in ["orders", "returns"]:
             st.markdown("### 📦 My Orders, Returns & Cancellations")
@@ -821,10 +780,10 @@ elif st.session_state.page == "account":
             else:
                 for o in reversed(my_orders):
                     with st.container(border=True):
-                        st.write(f"**Order ID:** `{o.get('OrderID')}` | **Status:** **{o.get('Status')}**")
-                        st.write(f"🛍️ {o.get('Items')} — **{CURRENCY} {o.get('Total')}** ({o.get('Payment')})")
-                        st.caption(f"📍 {o.get('City')}, {o.get('Address')} | 🕒 {o.get('Time')}")
-                        if o.get("Status") == "Pending":
+                        st.write(f"**Order ID:** `{get_val(o, 'OrderID')}` | **Status:** **{get_val(o, 'Status')}**")
+                        st.write(f"🛍️ {get_val(o, 'Items')} — **{CURRENCY} {get_val(o, 'Total')}** ({get_val(o, 'Payment')})")
+                        st.caption(f"📍 {get_val(o, 'City')}, {get_val(o, 'Address')} | 🕒 {get_val(o, 'Time')}")
+                        if get_val(o, "Status").lower() == "pending":
                             if st.button("❌ Cancel Order", key=f"cncl_{o['_rowIndex']}"):
                                 post_live_data({"sheet": "Orders", "action": "updateCell", "rowIndex": o["_rowIndex"], "colIndex": 9, "value": "Cancelled"})
                                 st.rerun()
@@ -833,9 +792,9 @@ elif st.session_state.page == "account":
             st.markdown("### 👤 My Profile & Address Book")
             with st.container(border=True):
                 with st.form("update_profile_form"):
-                    u_name = st.text_input("Full Name", value=prof.get("ShopName") or st.session_state.cust_name)
-                    u_email = st.text_input("Email", value=prof.get("Email", ""))
-                    u_addr = st.text_area("Default Delivery & Billing Address", value=prof.get("Address", ""))
+                    u_name = st.text_input("Full Name", value=get_val(prof, "ShopName") or st.session_state.cust_name)
+                    u_email = st.text_input("Email", value=get_val(prof, "Email"))
+                    u_addr = st.text_area("Default Delivery & Billing Address", value=get_val(prof, "Address"))
                     if st.form_submit_button("💾 Save Changes", type="primary", use_container_width=True):
                         if prof.get("_rowIndex"):
                             post_live_data({"sheet": "Customers", "action": "updateCell", "rowIndex": prof["_rowIndex"], "colIndex": 4, "value": u_name})
@@ -849,31 +808,31 @@ elif st.session_state.page == "account":
         elif sub == "payments":
             st.markdown("### 💳 My Payment Options")
             for pm in all_payments:
-                st.info(f"**{pm.get('MethodName')} ({pm.get('Country')})** — {pm.get('AccountDetails')}")
+                st.info(f"**{get_val(pm, 'MethodName')} ({get_val(pm, 'Country')})** — {get_val(pm, 'AccountDetails')}")
 
         elif sub == "wishlist":
             st.markdown("### ❤️ My Wishlist & Followed Stores")
-            w_prods = [p for p in products if str(p.get("ID")) in my_wishlist]
+            w_prods = [p for p in products if get_val(p, "ID") in my_wishlist]
             if len(w_prods) == 0:
                 st.info("Your wishlist is empty.")
             else:
                 for p in w_prods:
                     with st.container(border=True):
-                        st.write(f"**{p.get('Name')}** — {CURRENCY} {p.get('Price')}")
-                        if st.button("View Product", key=f"wv_{p['ID']}"):
-                            st.session_state.selected_pid = str(p["ID"])
+                        st.write(f"**{get_val(p, 'Name')}** — {CURRENCY} {get_val(p, 'Price')}")
+                        if st.button("View Product", key=f"wv_{get_val(p, 'ID')}"):
+                            st.session_state.selected_pid = get_val(p, "ID")
                             go_to("product_detail")
 
         elif sub == "reviews":
             st.markdown("### ⭐ My Reviews")
             with st.form("submit_review_form", clear_on_submit=True):
-                r_prod = st.selectbox("Select Product", [f"{p['ID']} - {p['Name']}" for p in products] if products else ["No products"])
+                r_prod = st.selectbox("Select Product", [f"{get_val(p, 'ID')} - {get_val(p, 'Name')}" for p in products] if products else ["No products"])
                 r_star = st.slider("Rating (Stars)", 1, 5, 5)
                 r_comm = st.text_area("Write your review *")
                 if st.form_submit_button("Submit Review", type="primary", use_container_width=True):
-                    if products and r_comm:
+                    if products and r_comm.strip():
                         pid_sel = r_prod.split(" - ")[0]
-                        post_live_data({"sheet": "Reviews", "action": "add", "row": ["ORD-REV", pid_sel, st.session_state.cust_name, str(r_star), r_comm, datetime.now().strftime("%Y-%m-%d")]})
+                        post_live_data({"sheet": "Reviews", "action": "add", "row": ["ORD-REV", pid_sel, st.session_state.cust_name, str(r_star), r_comm.strip(), datetime.now().strftime("%Y-%m-%d")]})
                         st.success("🎉 Thank you for your review!")
 
         elif sub == "help":
@@ -887,10 +846,10 @@ elif st.session_state.page == "account":
                 with st.form("support_ticket_form", clear_on_submit=True):
                     s_msg = st.text_input("Ask NcBot or send a message to Customer Care...")
                     if st.form_submit_button("Send", type="primary"):
-                        if s_msg:
+                        if s_msg.strip():
                             cid = f"CASE-{datetime.now().strftime('%H%M%S')}"
-                            post_live_data({"sheet": "Support", "action": "add", "row": [cid, st.session_state.cust_user, "General Help", s_msg, "", "Open", datetime.now().strftime("%Y-%m-%d %H:%M")]})
-                            st.session_state.bot_history.append({"role": "user", "text": s_msg})
+                            post_live_data({"sheet": "Support", "action": "add", "row": [cid, st.session_state.cust_user, "General Help", s_msg.strip(), "", "Open", datetime.now().strftime("%Y-%m-%d %H:%M")]})
+                            st.session_state.bot_history.append({"role": "user", "text": s_msg.strip()})
                             st.session_state.bot_history.append({"role": "bot", "text": f"Ticket `{cid}` created! Our support agent will reply shortly."})
                             st.rerun()
 
@@ -939,14 +898,14 @@ else:
 
         filtered_products = [
             p for p in products
-            if (selected_category == "All" or p.get("Category") == selected_category)
-            and (search_q.lower() in str(p.get("Name", "")).lower())
+            if (selected_category == "All" or get_val(p, "Category") == selected_category)
+            and (search_q.lower() in get_val(p, "Name").lower())
         ]
 
         if sort_by == "Price: Low to High":
-            filtered_products.sort(key=lambda x: float(x.get("Price", 0)))
+            filtered_products.sort(key=lambda x: float(get_val(x, "Price", "0") or 0))
         elif sort_by == "Price: High to Low":
-            filtered_products.sort(key=lambda x: float(x.get("Price", 0)), reverse=True)
+            filtered_products.sort(key=lambda x: float(get_val(x, "Price", "0") or 0), reverse=True)
 
         st.markdown('<div class="nc-category-banner">🔥 JUST FOR YOU — FLASH DEALS & TOP PICKS</div>', unsafe_allow_html=True)
 
@@ -957,17 +916,17 @@ else:
             for index, product in enumerate(filtered_products):
                 with cols[index % 4]:
                     with st.container(border=True):
-                        img_src = str(product.get("Image", ""))
+                        img_src = get_val(product, "Image")
                         if img_src.startswith("data:image") or img_src.startswith("http"):
                             st.image(img_src, use_container_width=True)
                         else:
                             st.write("🖼️ No Image")
 
                         st.markdown("<span class='nc-free-ship'>FREE DELIVERY</span>", unsafe_allow_html=True)
-                        st.markdown(f"**{product.get('Name')}**")
+                        st.markdown(f"**{get_val(product, 'Name')}**")
 
-                        old_p = float(product.get("OldPrice", 0))
-                        new_p = float(product.get("Price", 0))
+                        old_p = float(get_val(product, "OldPrice", "0") or 0)
+                        new_p = float(get_val(product, "Price", "0") or 0)
                         st.markdown(f"<div class='nc-price-orange'>{CURRENCY} {new_p:,.0f}</div>", unsafe_allow_html=True)
                         if old_p > new_p:
                             disc = int(((old_p - new_p) / old_p) * 100)
@@ -976,8 +935,8 @@ else:
                         st.markdown("<span class='nc-star-row'>★★★★★</span> <span class='nc-star-count'>(Verified)</span>", unsafe_allow_html=True)
                         st.write("")
 
-                        pid = str(product.get("ID"))
-                        avail_stock = int(float(product.get("Stock", 0)))
+                        pid = get_val(product, "ID")
+                        avail_stock = int(float(get_val(product, "Stock", "0") or 0))
                         if avail_stock <= 0:
                             st.button("🚫 Out of Stock", disabled=True, key=f"h_oos_{pid}", use_container_width=True)
                         else:
