@@ -19,31 +19,44 @@ st.markdown("""
 <style>
 div[data-testid="stDialog"] div[role="dialog"] {
     border-radius: 14px !important;
-    padding: 10px 18px 22px 18px !important;
+    padding: 12px 24px 24px 24px !important;
+    text-align: center !important;
 }
-div[data-testid="stDialog"] h2 {
+div[data-testid="stDialog"] div[role="dialog"] > div:first-child {
+    display: flex !important;
+    justify-content: center !important;
+    position: relative !important;
+}
+div[data-testid="stDialog"] h2,
+div[data-testid="stDialog"] [data-testid="stMarkdownContainer"] h2,
+div[data-testid="stDialog"] [data-testid="stHeading"] {
     text-align: center !important;
     width: 100% !important;
     font-size: 22px !important;
     font-weight: 700 !important;
     color: #212121 !important;
-    margin-bottom: 8px !important;
+    margin: 0 auto 8px auto !important;
+}
+div[data-testid="stDialog"] button[aria-label="Close"] {
+    position: absolute !important;
+    right: 12px !important;
+    top: 12px !important;
 }
 div[data-testid="stDialog"] div[role="tablist"] {
     justify-content: center !important;
     gap: 24px !important;
-    margin-bottom: 10px !important;
-}
-div[data-testid="stDialog"] button[role="tab"] {
-    font-size: 15px !important;
-    font-weight: 600 !important;
+    margin-bottom: 12px !important;
 }
 div[data-testid="stDialog"] div[data-testid="stForm"] {
     border: none !important;
-    padding: 4px 0px !important;
+    padding: 0px !important;
+    margin: 0 auto !important;
+    max-width: 100% !important;
 }
 </style>
 """, unsafe_allow_html=True)
+
+
 
 @st.cache_data(ttl=30, show_spinner=False)
 def fetch_sheet(sheet_name):
