@@ -263,10 +263,36 @@ div[data-testid="stDialog"] [data-testid="stHorizontalBlock"] {
     max-width: 340px !important;
 }
 
-/* Mobile Responsive */
+/* Mobile Responsive (Phone Screen Optimization) */
 @media (max-width: 768px) {
-    .block-container { padding-left: 0.45rem !important; padding-right: 0.45rem !important; }
-    .nc-hero-card { padding: 14px 16px; }
-    .nc-hero-card h1 { font-size: 18px !important; }
-    .nc-price-orange { font-size: 15px; }
+    .block-container {
+        padding-left: 0.4rem !important;
+        padding-right: 0.4rem !important;
+    }
+    /* Mobile-e top utility bar compact kora */
+    div[data-testid="stVerticalBlock"] > div:has(.nc-util-marker) + div {
+        padding: 4px 10px !important;
+    }
+    /* Mobile-e main header compact kora */
+    div[data-testid="stVerticalBlock"] > div:has(.nc-main-header-marker) + div {
+        padding: 8px 12px 12px 12px !important;
+    }
+    div[data-testid="stVerticalBlock"] > div:has(.nc-main-header-marker) + div > div:nth-child(1) button {
+        font-size: 22px !important;
+    }
+    .nc-hero-card {
+        padding: 14px 16px;
+    }
+    .nc-hero-card h1 {
+        font-size: 20px !important;
+    }
+    .nc-price-orange {
+        font-size: 16px;
+    }
+    /* Phone-e popup ekdom fit kora */
+    div[data-testid="stDialog"] [role="dialog"] {
+        width: 92vw !important;
+        padding: 14px 16px 20px 16px !important;
+    }
 }
+
