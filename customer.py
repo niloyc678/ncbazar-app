@@ -11,12 +11,39 @@ st.set_page_config(page_title="NcBazar - Online Shopping Mega Store", page_icon=
 API_URL = links.sheetsLink
 SELLER_URL = getattr(links, "sellersLink", "#")
 
-# Load separate customer.css
-try:
-    with open("customer.css") as f:
-        st.markdown(f"<style>{f.read()}</style>", unsafe_allow_html=True)
-except FileNotFoundError:
-    pass
+# Ager original style.css load + Centered Popup CSS
+with open("style.css") as f:
+    st.markdown(f"<style>{f.read()}</style>", unsafe_allow_html=True)
+
+st.markdown("""
+<style>
+div[data-testid="stDialog"] div[role="dialog"] {
+    border-radius: 14px !important;
+    padding: 10px 18px 22px 18px !important;
+}
+div[data-testid="stDialog"] h2 {
+    text-align: center !important;
+    width: 100% !important;
+    font-size: 22px !important;
+    font-weight: 700 !important;
+    color: #212121 !important;
+    margin-bottom: 8px !important;
+}
+div[data-testid="stDialog"] div[role="tablist"] {
+    justify-content: center !important;
+    gap: 24px !important;
+    margin-bottom: 10px !important;
+}
+div[data-testid="stDialog"] button[role="tab"] {
+    font-size: 15px !important;
+    font-weight: 600 !important;
+}
+div[data-testid="stDialog"] div[data-testid="stForm"] {
+    border: none !important;
+    padding: 4px 0px !important;
+}
+</style>
+""", unsafe_allow_html=True)
 
 @st.cache_data(ttl=30, show_spinner=False)
 def fetch_sheet(sheet_name):
@@ -76,23 +103,30 @@ def deduct_product_stocks(ordered_items_dict):
                 "value": str(new_stock)
             })
 
-# Session States
-for k, v in {
-    "cust_user": st.query_params.get("user"),
-    "cust_name": st.query_params.get("name"),
-    "page": "home",
-    "selected_pid": None,
-    "selected_cat": "All",
-    "cart": {},
-    "direct_buy": None,
-    "applied_voucher": None,
-    "account_subpage": "manage",
-    "bot_history": [{"role": "bot", "text": "Hi! I am NcBot 🤖. Ask me about **Delivery**, **Payment**, **Returns**, or **Order Tracking**!"}],
-    "pending_payment_order": None,
-    "lang": "EN"
-}.items():
-    if k not in st.session_state:
-        st.session_state[k] = v
+if "cust_user" not in st.session_state:
+    st.session_state.cust_user = st.query_params.get("user")
+if "cust_name" not in st.session_state:
+    st.session_state.cust_name = st.query_params.get("name")
+if "page" not in st.session_state:
+    st.session_state.page = "home"
+if "selected_pid" not in st.session_state:
+    st.session_state.selected_pid = None
+if "selected_cat" not in st.session_state:
+    st.session_state.selected_cat = "All"
+if "cart" not in st.session_state:
+    st.session_state.cart = {}
+if "direct_buy" not in st.session_state:
+    st.session_state.direct_buy = None
+if "applied_voucher" not in st.session_state:
+    st.session_state.applied_voucher = None
+if "account_subpage" not in st.session_state:
+    st.session_state.account_subpage = "manage"
+if "bot_history" not in st.session_state:
+    st.session_state.bot_history = [{"role": "bot", "text": "Hi! I am NcBot 🤖. Ask me about **Delivery**, **Payment**, **Returns**, or **Order Tracking**!"}]
+if "pending_payment_order" not in st.session_state:
+    st.session_state.pending_payment_order = None
+if "lang" not in st.session_state:
+    st.session_state.lang = "EN"
 
 def go_to(target_page, subpage="manage"):
     st.session_state.page = target_page
@@ -102,7 +136,7 @@ def go_to(target_page, subpage="manage"):
 @st.dialog("Welcome to NcBazar", width="small")
 def open_auth_modal(default_mode="login"):
     if default_mode == "signup":
-        st.markdown("<p class='nc-modal-sub'>Create your free NcBazar account</p>", unsafe_allow_html=True)
+        st.markdown("<p style='text-align:center; color:#757575; font-size:13px; margin-top:-8px;'>Create your free NcBazar account</p>", unsafe_allow_html=True)
         with st.form("modal_signup_form", clear_on_submit=True):
             r_phone = st.text_input("Phone Number *", placeholder="Please enter your phone number")
             r_name = st.text_input("Full Name *", placeholder="Enter your first and last name")
@@ -164,7 +198,6 @@ def open_auth_modal(default_mode="login"):
                         st.query_params["name"] = st.session_state.cust_name
                         st.rerun()
 
-# Load Data
 data_map = fetch_all_parallel(["Settings", "Products", "PaymentMethods", "Vouchers", "Wishlist", "Reviews"])
 settings_dict = {get_val(item, "Key"): get_val(item, "Value") for item in data_map["Settings"] if get_val(item, "Key")}
 
@@ -186,25 +219,32 @@ def get_my_profile():
     custs = fetch_sheet("Customers")
     return next((c for c in custs if get_val(c, "Username") == str(st.session_state.cust_user)), {})
 
-# Top Utility Bar
 st.markdown('<div class="nc-util-marker"></div>', unsafe_allow_html=True)
 u_sp, u1, u2, u3, u4, u5 = st.columns([2.5, 1.4, 1.4, 1.4, 2.0, 1.3])
 with u1:
     st.button("SAVE MORE ON APP", key="ut_app", use_container_width=True)
 with u2:
-    st.markdown(f'<div class="nc-seller-link-wrap"><a href="{SELLER_URL}" target="_blank" class="nc-seller-link">BECOME A SELLER</a></div>', unsafe_allow_html=True)
+    st.markdown(f'<div style="text-align:center; padding-top:2px;"><a href="{SELLER_URL}" target="_blank" style="color:#FFFFFF; text-decoration:none; font-size:11.5px; font-weight:500;">BECOME A SELLER</a></div>', unsafe_allow_html=True)
 with u3:
     if st.button("HELP & SUPPORT", key="ut_help", use_container_width=True):
-        go_to("account", "help") if st.session_state.cust_user else open_auth_modal("login")
+        if st.session_state.cust_user:
+            go_to("account", "help")
+        else:
+            open_auth_modal("login")
 with u4:
     if st.session_state.cust_user:
         acc_label = f"{str(st.session_state.cust_user).upper()}'S ACCOUNT"
         with st.popover(acc_label, use_container_width=True):
-            if st.button("😊 Manage My Account", key="pop_manage", use_container_width=True): go_to("account", "manage")
-            if st.button("📦 My Orders", key="pop_orders", use_container_width=True): go_to("account", "orders")
-            if st.button("❤️ My Wishlist & Followed Stores", key="pop_wish", use_container_width=True): go_to("account", "wishlist")
-            if st.button("⭐ My Reviews", key="pop_rev", use_container_width=True): go_to("account", "reviews")
-            if st.button("❌ My Returns & Cancellations", key="pop_ret", use_container_width=True): go_to("account", "returns")
+            if st.button("😊 Manage My Account", key="pop_manage", use_container_width=True):
+                go_to("account", "manage")
+            if st.button("📦 My Orders", key="pop_orders", use_container_width=True):
+                go_to("account", "orders")
+            if st.button("❤️ My Wishlist & Followed Stores", key="pop_wish", use_container_width=True):
+                go_to("account", "wishlist")
+            if st.button("⭐ My Reviews", key="pop_rev", use_container_width=True):
+                go_to("account", "reviews")
+            if st.button("❌ My Returns & Cancellations", key="pop_ret", use_container_width=True):
+                go_to("account", "returns")
             st.divider()
             if st.button("🚪 Log out", key="pop_logout", use_container_width=True):
                 st.session_state.cust_user = None
@@ -213,14 +253,15 @@ with u4:
                 go_to("home")
     else:
         ul1, ul2 = st.columns(2)
-        if ul1.button("LOGIN", key="ut_login", use_container_width=True): open_auth_modal("login")
-        if ul2.button("SIGN UP", key="ut_signup", use_container_width=True): open_auth_modal("signup")
+        if ul1.button("LOGIN", key="ut_login", use_container_width=True):
+            open_auth_modal("login")
+        if ul2.button("SIGN UP", key="ut_signup", use_container_width=True):
+            open_auth_modal("signup")
 with u5:
     if st.button("भाषा परिवर्तन" if st.session_state.lang == "EN" else "CHANGE LANGUAGE", key="ut_lang", use_container_width=True):
         st.session_state.lang = "नेपाली" if st.session_state.lang == "EN" else "EN"
         st.rerun()
 
-# Main Header Bar
 total_cart_qty = sum(st.session_state.cart.values())
 st.markdown('<div class="nc-main-header-marker"></div>', unsafe_allow_html=True)
 h_logo, h_search, h_sbtn, h_cart = st.columns([1.8, 5.8, 0.7, 1.2])
@@ -232,15 +273,20 @@ with h_logo:
         st.session_state.page = "home"
         st.session_state.selected_cat = "All"
         st.rerun()
+
 with h_search:
     search_q = st.text_input("Search", label_visibility="collapsed", placeholder="Search in NcBazar")
+
 with h_sbtn:
     st.button("🔍", key="top_search_icon", type="secondary", use_container_width=True)
+
 with h_cart:
     if st.button(f"🛒 {total_cart_qty}", key="top_cart_btn", type="primary", use_container_width=True):
-        open_auth_modal("login") if not st.session_state.cust_user else go_to("cart")
+        if not st.session_state.cust_user:
+            open_auth_modal("login")
+        else:
+            go_to("cart")
 
-# Product Detail Page
 if st.session_state.page == "product_detail" and st.session_state.selected_pid in product_map:
     prod = product_map[st.session_state.selected_pid]
     pid = get_val(prod, "ID")
@@ -270,38 +316,47 @@ if st.session_state.page == "product_detail" and st.session_state.selected_pid i
             st.markdown(f"<div class='nc-price-orange'>{CURRENCY} {new_p:,.0f}</div>", unsafe_allow_html=True)
             if disc > 0:
                 st.markdown(f"<span class='nc-old-price'>{CURRENCY} {old_p:,.0f}</span> <span class='nc-disc-text'>-{disc}%</span>", unsafe_allow_html=True)
+            st.write("")
             st.write(f"**Category:** {get_val(prod, 'Category')} | **Available Stock:** {avail_stock} units")
+            
             qty_sel = st.number_input("Quantity", min_value=1, max_value=max(1, avail_stock), value=1, key="pd_qty")
+            st.write("")
             if avail_stock <= 0:
                 st.button("🚫 Out of Stock", disabled=True, use_container_width=True)
             else:
                 b_buy, b_add = st.columns(2)
                 with b_buy:
                     if st.button("Buy Now", type="secondary", use_container_width=True):
-                        if not st.session_state.cust_user: open_auth_modal("login")
+                        if not st.session_state.cust_user:
+                            open_auth_modal("login")
                         else:
                             st.session_state.direct_buy = {"pid": pid, "qty": int(qty_sel)}
                             st.session_state.applied_voucher = None
                             go_to("checkout")
                 with b_add:
                     if st.button("Add to Cart", type="primary", use_container_width=True):
-                        if not st.session_state.cust_user: open_auth_modal("login")
+                        if not st.session_state.cust_user:
+                            open_auth_modal("login")
                         else:
                             st.session_state.cart[pid] = min(avail_stock, st.session_state.cart.get(pid, 0) + int(qty_sel))
                             st.success("✅ Added to Cart!")
                             time.sleep(0.5)
                             st.rerun()
+
                 if st.session_state.cust_user:
-                    if pid in my_wishlist: st.caption("❤️ Saved in your Wishlist")
-                    elif st.button("🤍 Add to Wishlist", use_container_width=True):
-                        post_live_data({"sheet": "Wishlist", "action": "add", "row": [st.session_state.cust_user, pid]})
-                        st.rerun()
+                    if pid in my_wishlist:
+                        st.caption("❤️ Saved in your Wishlist")
+                    else:
+                        if st.button("🤍 Add to Wishlist", use_container_width=True):
+                            post_live_data({"sheet": "Wishlist", "action": "add", "row": [st.session_state.cust_user, pid]})
+                            st.rerun()
 
         with col_del:
-            st.markdown("<div class='nc-detail-sidebar-box'>", unsafe_allow_html=True)
+            st.markdown("<div style='background:#FAFAFA; padding:12px; border-radius:6px; border:1px solid #EEE;'>", unsafe_allow_html=True)
             st.caption("DELIVERY OPTIONS")
             prof = get_my_profile()
-            st.write(f"📍 **{get_val(prof, 'Address') or 'Bagmati, Kathmandu, Kirtipur'}**")
+            user_addr = get_val(prof, "Address") or "Bagmati, Kathmandu, Kirtipur"
+            st.write(f"📍 **{user_addr}**")
             est_date = (datetime.now() + timedelta(days=3)).strftime("%d %b")
             st.write(f"🚚 **Standard Delivery** ({CURRENCY} {DELIVERY_CHARGE}) — Guaranteed by {est_date}")
             st.write("💵 **Cash on Delivery Available**")
@@ -313,9 +368,11 @@ if st.session_state.page == "product_detail" and st.session_state.selected_pid i
 
     with st.container(border=True):
         t_desc, t_rev = st.tabs(["📄 Product Details", f"⭐ Ratings & Reviews ({len(prod_revs)})"])
-        with t_desc: st.write(get_val(prod, "Desc"))
+        with t_desc:
+            st.write(get_val(prod, "Desc"))
         with t_rev:
-            if not prod_revs: st.info("No reviews yet for this product.")
+            if len(prod_revs) == 0:
+                st.info("No reviews yet for this product.")
             else:
                 for rv in reversed(prod_revs):
                     st.markdown(f"{'⭐' * int(float(get_val(rv, 'Rating', '5') or 5))} — **{get_val(rv, 'Username')}** *({get_val(rv, 'Time')})*")
@@ -407,7 +464,7 @@ elif st.session_state.page == "checkout":
             st.write(f"Delivery Fee: **{CURRENCY} {shipping:,.0f}**")
             if voucher_disc > 0:
                 st.write(f"Voucher Discount: **-{CURRENCY} {voucher_disc:,.0f}**")
-            st.markdown(f"### Total: <span class='nc-price-orange'>{CURRENCY} {grand_total:,.0f}</span>", unsafe_allow_html=True)
+            st.markdown(f"### Total: <span style='color:#F85606;'>{CURRENCY} {grand_total:,.0f}</span>", unsafe_allow_html=True)
             st.caption("VAT included, where applicable")
 
             st.divider()
@@ -577,12 +634,11 @@ elif st.session_state.page == "payment_gateway" and st.session_state.pending_pay
             if b_p2.button("❌ Cancel Payment", use_container_width=True):
                 st.session_state.pending_payment_order = None
                 go_to("checkout")
-
 elif st.session_state.page == "cart":
     st.markdown(f"### 🛒 My Cart ({total_cart_qty})")
     if total_cart_qty == 0:
         with st.container(border=True):
-            st.markdown("<div class='nc-empty-cart'><h4>There are no items in this cart</h4></div>", unsafe_allow_html=True)
+            st.markdown("<div style='text-align:center; padding:25px;'><h4>There are no items in this cart</h4></div>", unsafe_allow_html=True)
             if st.button("CONTINUE SHOPPING", type="primary", use_container_width=True):
                 go_to("home")
     else:
@@ -598,15 +654,17 @@ elif st.session_state.page == "cart":
                     c1.write(f"**{get_val(it, 'Name')}**")
                     c2.markdown(f"<span class='nc-price-orange'>{CURRENCY} {p_tot:,.0f}</span>", unsafe_allow_html=True)
                     if c3.button("➖", key=f"cm_{pid}"):
-                        if st.session_state.cart[pid] > 1: st.session_state.cart[pid] -= 1
-                        else: del st.session_state.cart[pid]
+                        if st.session_state.cart[pid] > 1:
+                            st.session_state.cart[pid] -= 1
+                        else:
+                            del st.session_state.cart[pid]
                         st.rerun()
                     c4.write(f"**{qty}**")
                     if c5.button("➕", key=f"cp_{pid}", disabled=(qty >= max_s)):
                         st.session_state.cart[pid] += 1
                         st.rerun()
                     st.divider()
-            st.markdown(f"### Subtotal: <span class='nc-price-orange'>{CURRENCY} {sub:,.0f}</span>", unsafe_allow_html=True)
+            st.markdown(f"### Subtotal: <span style='color:#F85606;'>{CURRENCY} {sub:,.0f}</span>", unsafe_allow_html=True)
             if st.button("PROCEED TO CHECKOUT", type="primary", use_container_width=True):
                 st.session_state.direct_buy = None
                 go_to("checkout")
@@ -622,19 +680,32 @@ elif st.session_state.page == "account":
     my_orders = [o for o in all_orders if f"[@{st.session_state.cust_user}]" in get_val(o, "CustomerName")]
 
     side_col, main_col = st.columns([1.1, 3.4])
+
     with side_col:
         st.markdown(f"**Hello, {st.session_state.cust_user}**")
         st.success("✓ Verified Account")
-        if st.button("Manage My Account", key="sb_manage", type="secondary" if sub == "manage" else "primary", use_container_width=True): go_to("account", "manage")
-        if st.button("My Profile", key="sb_profile", use_container_width=True): go_to("account", "profile")
-        if st.button("Address Book", key="sb_address", use_container_width=True): go_to("account", "address")
-        if st.button("My Payment Options", key="sb_pay", use_container_width=True): go_to("account", "payments")
+
+        if st.button("Manage My Account", key="sb_manage", type="secondary" if sub == "manage" else "primary", use_container_width=True):
+            go_to("account", "manage")
+        if st.button("My Profile", key="sb_profile", use_container_width=True):
+            go_to("account", "profile")
+        if st.button("Address Book", key="sb_address", use_container_width=True):
+            go_to("account", "address")
+        if st.button("My Payment Options", key="sb_pay", use_container_width=True):
+            go_to("account", "payments")
+
         st.markdown("**My Orders**")
-        if st.button("All Orders", key="sb_orders", use_container_width=True): go_to("account", "orders")
-        if st.button("My Returns", key="sb_returns", use_container_width=True): go_to("account", "returns")
-        if st.button("My Cancellations", key="sb_cancel", use_container_width=True): go_to("account", "returns")
-        if st.button("My Reviews", key="sb_reviews", use_container_width=True): go_to("account", "reviews")
-        if st.button("My Wishlist & Followed Stores", key="sb_wish", use_container_width=True): go_to("account", "wishlist")
+        if st.button("All Orders", key="sb_orders", use_container_width=True):
+            go_to("account", "orders")
+        if st.button("My Returns", key="sb_returns", use_container_width=True):
+            go_to("account", "returns")
+        if st.button("My Cancellations", key="sb_cancel", use_container_width=True):
+            go_to("account", "returns")
+
+        if st.button("My Reviews", key="sb_reviews", use_container_width=True):
+            go_to("account", "reviews")
+        if st.button("My Wishlist & Followed Stores", key="sb_wish", use_container_width=True):
+            go_to("account", "wishlist")
         st.link_button("Sell On NcBazar", SELLER_URL, use_container_width=True)
 
     with main_col:
@@ -645,15 +716,18 @@ elif st.session_state.page == "account":
                 with st.container(border=True):
                     p_h1, p_h2 = st.columns([3, 1])
                     p_h1.markdown("**Personal Profile**")
-                    if p_h2.button("EDIT", key="edit_prof_btn"): go_to("account", "profile")
+                    if p_h2.button("EDIT", key="edit_prof_btn"):
+                        go_to("account", "profile")
                     st.write(f"**{get_val(prof, 'ShopName') or st.session_state.cust_name}**")
                     st.write(f"{st.session_state.cust_user}")
                     st.checkbox("Receive marketing SMS", value=True, key="mkt_sms_chk")
+
             with top_c2:
                 with st.container(border=True):
                     a_h1, a_h2 = st.columns([4, 1])
                     a_h1.markdown("**Address Book**")
-                    if a_h2.button("EDIT", key="edit_addr_btn"): go_to("account", "address")
+                    if a_h2.button("EDIT", key="edit_addr_btn"):
+                        go_to("account", "address")
                     ab1, ab2 = st.columns(2)
                     saved_addr = get_val(prof, "Address") or "Bagmati Province - Kathmandu - Kirtipur"
                     with ab1:
@@ -669,10 +743,15 @@ elif st.session_state.page == "account":
 
             with st.container(border=True):
                 st.markdown("**Recent Orders**")
-                if not my_orders: st.info("No recent orders yet.")
+                if len(my_orders) == 0:
+                    st.info("No recent orders yet.")
                 else:
                     rh1, rh2, rh3, rh4, rh5 = st.columns([1.8, 1.3, 2.5, 1.2, 1.0])
-                    rh1.caption("Order #"); rh2.caption("Placed On"); rh3.caption("Items"); rh4.caption("Total"); rh5.caption("Status")
+                    rh1.caption("Order #")
+                    rh2.caption("Placed On")
+                    rh3.caption("Items")
+                    rh4.caption("Total")
+                    rh5.caption("Status")
                     st.divider()
                     for o in reversed(my_orders[-5:]):
                         r1, r2, r3, r4, r5 = st.columns([1.8, 1.3, 2.5, 1.2, 1.0])
@@ -684,7 +763,8 @@ elif st.session_state.page == "account":
 
         elif sub in ["orders", "returns"]:
             st.markdown("### 📦 My Orders, Returns & Cancellations")
-            if not my_orders: st.info("There are no orders placed yet.")
+            if len(my_orders) == 0:
+                st.info("There are no orders placed yet.")
             else:
                 for o in reversed(my_orders):
                     with st.container(border=True):
@@ -721,7 +801,8 @@ elif st.session_state.page == "account":
         elif sub == "wishlist":
             st.markdown("### ❤️ My Wishlist & Followed Stores")
             w_prods = [p for p in products if get_val(p, "ID") in my_wishlist]
-            if not w_prods: st.info("Your wishlist is empty.")
+            if len(w_prods) == 0:
+                st.info("Your wishlist is empty.")
             else:
                 for p in w_prods:
                     with st.container(border=True):
@@ -746,8 +827,10 @@ elif st.session_state.page == "account":
             st.markdown("### 🎧 Help Center & NcBot Support")
             with st.container(border=True):
                 for msg in st.session_state.bot_history:
-                    if msg["role"] == "bot": st.info(f"🤖 **NcBot:** {msg['text']}")
-                    else: st.success(f"👤 **You:** {msg['text']}")
+                    if msg["role"] == "bot":
+                        st.info(f"🤖 **NcBot:** {msg['text']}")
+                    else:
+                        st.success(f"👤 **You:** {msg['text']}")
                 with st.form("support_ticket_form", clear_on_submit=True):
                     s_msg = st.text_input("Ask NcBot or send a message to Customer Care...")
                     if st.form_submit_button("Send", type="primary"):
@@ -764,20 +847,22 @@ else:
         b_col, app_col = st.columns([4.2, 1.1])
         with b_col:
             st.markdown("""
-            <div class="nc-hero-banner">
-                <span class="nc-hero-badge">NCBAZAR #1 MEGA SALE</span>
-                <h1 class="nc-hero-title">MEGA DEALS — UP TO 70% OFF</h1>
-                <p class="nc-hero-sub">Free Delivery • Genuine Brands • Cash on Delivery & Instant Digital Payments</p>
-                <span class="nc-hero-cta">Shop Now ➔</span>
+            <div style="background: linear-gradient(120deg, #6A0DAD 0%, #F85606 55%, #FF8C00 100%); color: white; padding: 34px 32px; border-radius: 6px; min-height: 235px;">
+                <span style="background:#FFFFFF; color:#F85606; font-weight:800; font-size:12px; padding:4px 10px; border-radius:3px;">NCBAZAR #1 MEGA SALE</span>
+                <h1 style="color:white; font-size:36px; font-weight:900; margin:12px 0 6px 0;">MEGA DEALS — UP TO 70% OFF</h1>
+                <p style="color:#FFF3EC; font-size:15px; margin-bottom:16px;">Free Delivery • Genuine Brands • Cash on Delivery & Instant Digital Payments</p>
+                <span style="background:#F85606; border:2px solid #FFFFFF; color:white; font-weight:700; padding:8px 20px; border-radius:20px; font-size:13px;">Shop Now ➔</span>
             </div>
             """, unsafe_allow_html=True)
         with app_col:
             st.markdown("""
-            <div class="nc-app-card">
-                <div class="nc-app-title">🛍️ Download the App</div>
-                <div class="nc-app-badge"><b>⭐ 4.8 Rated</b><br>🚚 Free Delivery • ⏳ Limited Time</div>
-                <div class="nc-app-stores">📲 App Store & Google Play</div>
-                <div class="nc-app-sub">Download the App Now!</div>
+            <div style="background: linear-gradient(180deg, #FFF0E8 0%, #FFFFFF 100%); border: 1px solid #FFD6C2; border-radius: 6px; padding: 12px; min-height: 235px; text-align: center;">
+                <div style="font-weight:700; color:#424242; font-size:13px; margin-bottom:6px;">🛍️ Download the App</div>
+                <div style="background:#F85606; color:white; border-radius:6px; padding:8px; font-size:11px; margin-bottom:8px;">
+                    <b>⭐ 4.8 Rated</b><br>🚚 Free Delivery • ⏳ Limited Time
+                </div>
+                <div style="font-size:11px; color:#212121; font-weight:600;">📲 App Store & Google Play</div>
+                <div style="font-size:10px; color:#757575; margin-top:4px;">Download the App Now!</div>
             </div>
             """, unsafe_allow_html=True)
 
@@ -850,11 +935,11 @@ else:
                                     go_to("product_detail")
                             with b2:
                                 if st.button("🛒 Cart", type="primary", key=f"h_cart_{pid}", use_container_width=True):
-                                    if not st.session_state.cust_user: open_auth_modal("login")
+                                    if not st.session_state.cust_user:
+                                        open_auth_modal("login")
                                     else:
                                         st.session_state.cart[pid] = min(avail_stock, st.session_state.cart.get(pid, 0) + 1)
                                         st.rerun()
 
 st.divider()
 st.caption("© 2026 NcBazar Official — Customer Care | Help Center | Returns & Refunds | Terms & Conditions | Privacy Policy")
-
