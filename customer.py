@@ -136,73 +136,70 @@ def go_to(target_page, subpage="manage"):
     st.session_state.account_subpage = subpage
     st.rerun()
 
-@st.dialog(" ", width="small")
+@st.dialog("Welcome to NcBazar", width="small")
 def open_auth_modal(default_mode="login"):
-    st.markdown("<h2 style='text-align:center; color:#212121; font-size:23px; font-weight:800; margin:-15px 0 8px 0;'>Welcome to NcBazar</h2>", unsafe_allow_html=True)
-    _, mid_box, _ = st.columns([0.12, 3.0, 0.12])
-    with mid_box:
-        if default_mode == "signup":
-            st.markdown("<p style='text-align:center; color:#757575; font-size:13px; margin-bottom:10px;'>Create your free NcBazar account</p>", unsafe_allow_html=True)
-            with st.form("modal_signup_form", clear_on_submit=True):
-                r_phone = st.text_input("Phone Number *", placeholder="Please enter your phone number")
-                r_name = st.text_input("Full Name *", placeholder="Enter your first and last name")
-                r_email = st.text_input("Email Address (Optional)", placeholder="email@example.com")
-                r_pass = st.text_input("Password *", type="password", placeholder="Minimum 4 characters")
-                if st.form_submit_button("SIGN UP", type="primary", use_container_width=True):
-                    if not r_phone.strip() or not r_name.strip() or not r_pass.strip():
-                        st.error("⚠️ Fill in Phone, Name, and Password!")
+    if default_mode == "signup":
+        st.markdown("<p style='text-align:center; color:#757575; font-size:13px; margin-top:-8px;'>Create your free NcBazar account</p>", unsafe_allow_html=True)
+        with st.form("modal_signup_form", clear_on_submit=True):
+            r_phone = st.text_input("Phone Number *", placeholder="Please enter your phone number")
+            r_name = st.text_input("Full Name *", placeholder="Enter your first and last name")
+            r_email = st.text_input("Email Address (Optional)", placeholder="email@example.com")
+            r_pass = st.text_input("Password *", type="password", placeholder="Minimum 4 characters")
+            if st.form_submit_button("SIGN UP", type="primary", use_container_width=True):
+                if not r_phone.strip() or not r_name.strip() or not r_pass.strip():
+                    st.error("⚠️ Fill in Phone, Name, and Password!")
+                else:
+                    st.cache_data.clear()
+                    customers = fetch_sheet("Customers")
+                    if any(get_val(c, "Username") == r_phone.strip() for c in customers):
+                        st.error("❌ Phone Number already registered!")
+                    else:
+                        row_data = [r_phone.strip(), r_pass.strip(), "Customer", r_name.strip(), "Active", r_email.strip(), "Select", "2000-01-01", ""]
+                        if post_live_data({"sheet": "Customers", "action": "add", "row": row_data}):
+                            st.session_state.cust_user = r_phone.strip()
+                            st.session_state.cust_name = r_name.strip()
+                            st.query_params["user"] = r_phone.strip()
+                            st.query_params["name"] = r_name.strip()
+                            st.rerun()
+    else:
+        tab_pwd, tab_ph = st.tabs(["Password", "Phone Number"])
+        with tab_pwd:
+            with st.form("modal_login_pwd"):
+                l_user = st.text_input("Phone or Email", label_visibility="collapsed", placeholder="Please enter your Phone or Email")
+                l_pass = st.text_input("Password", type="password", label_visibility="collapsed", placeholder="Please enter your password")
+                if st.form_submit_button("LOGIN", type="primary", use_container_width=True):
+                    st.cache_data.clear()
+                    customers = fetch_sheet("Customers")
+                    found = next((c for c in customers if (get_val(c, "Username") == l_user.strip() or get_val(c, "Email") == l_user.strip()) and get_val(c, "Password") == l_pass.strip()), None)
+                    if found and get_val(found, "Status").lower() == "active":
+                        st.session_state.cust_user = get_val(found, "Username")
+                        st.session_state.cust_name = get_val(found, "ShopName")
+                        st.query_params["user"] = st.session_state.cust_user
+                        st.query_params["name"] = st.session_state.cust_name
+                        st.rerun()
+                    else:
+                        st.error("❌ Incorrect Phone/Email or Password!")
+
+        with tab_ph:
+            with st.form("modal_login_phone"):
+                p_num = st.text_input("Mobile Number", label_visibility="collapsed", placeholder="Please enter your Phone Number")
+                if st.form_submit_button("LOGIN WITH PHONE", type="primary", use_container_width=True):
+                    if len(p_num.strip()) < 6:
+                        st.error("⚠️ Enter a valid phone number!")
                     else:
                         st.cache_data.clear()
                         customers = fetch_sheet("Customers")
-                        if any(get_val(c, "Username") == r_phone.strip() for c in customers):
-                            st.error("❌ Phone Number already registered!")
+                        existing = next((c for c in customers if get_val(c, "Username") == p_num.strip()), None)
+                        if existing:
+                            st.session_state.cust_user = get_val(existing, "Username")
+                            st.session_state.cust_name = get_val(existing, "ShopName")
                         else:
-                            row_data = [r_phone.strip(), r_pass.strip(), "Customer", r_name.strip(), "Active", r_email.strip(), "Select", "2000-01-01", ""]
-                            if post_live_data({"sheet": "Customers", "action": "add", "row": row_data}):
-                                st.session_state.cust_user = r_phone.strip()
-                                st.session_state.cust_name = r_name.strip()
-                                st.query_params["user"] = r_phone.strip()
-                                st.query_params["name"] = r_name.strip()
-                                st.rerun()
-        else:
-            tab_pwd, tab_ph = st.tabs(["Password", "Phone Number"])
-            with tab_pwd:
-                with st.form("modal_login_pwd"):
-                    l_user = st.text_input("Phone or Email", label_visibility="collapsed", placeholder="Please enter your Phone or Email")
-                    l_pass = st.text_input("Password", type="password", label_visibility="collapsed", placeholder="Please enter your password")
-                    if st.form_submit_button("LOGIN", type="primary", use_container_width=True):
-                        st.cache_data.clear()
-                        customers = fetch_sheet("Customers")
-                        found = next((c for c in customers if (get_val(c, "Username") == l_user.strip() or get_val(c, "Email") == l_user.strip()) and get_val(c, "Password") == l_pass.strip()), None)
-                        if found and get_val(found, "Status").lower() == "active":
-                            st.session_state.cust_user = get_val(found, "Username")
-                            st.session_state.cust_name = get_val(found, "ShopName")
-                            st.query_params["user"] = st.session_state.cust_user
-                            st.query_params["name"] = st.session_state.cust_name
-                            st.rerun()
-                        else:
-                            st.error("❌ Incorrect Phone/Email or Password!")
-
-            with tab_ph:
-                with st.form("modal_login_phone"):
-                    p_num = st.text_input("Mobile Number", label_visibility="collapsed", placeholder="Please enter your Phone Number")
-                    if st.form_submit_button("LOGIN WITH PHONE", type="primary", use_container_width=True):
-                        if len(p_num.strip()) < 6:
-                            st.error("⚠️ Enter a valid phone number!")
-                        else:
-                            st.cache_data.clear()
-                            customers = fetch_sheet("Customers")
-                            existing = next((c for c in customers if get_val(c, "Username") == p_num.strip()), None)
-                            if existing:
-                                st.session_state.cust_user = get_val(existing, "Username")
-                                st.session_state.cust_name = get_val(existing, "ShopName")
-                            else:
-                                post_live_data({"sheet": "Customers", "action": "add", "row": [p_num.strip(), "OTP_LOGIN", "Customer", p_num.strip(), "Active", "", "", "", ""]})
-                                st.session_state.cust_user = p_num.strip()
-                                st.session_state.cust_name = p_num.strip()
-                            st.query_params["user"] = st.session_state.cust_user
-                            st.query_params["name"] = st.session_state.cust_name
-                            st.rerun()
+                            post_live_data({"sheet": "Customers", "action": "add", "row": [p_num.strip(), "OTP_LOGIN", "Customer", p_num.strip(), "Active", "", "", "", ""]})
+                            st.session_state.cust_user = p_num.strip()
+                            st.session_state.cust_name = p_num.strip()
+                        st.query_params["user"] = st.session_state.cust_user
+                        st.query_params["name"] = st.session_state.cust_name
+                        st.rerun()
 
 data_map = fetch_all_parallel(["Settings", "Products", "PaymentMethods", "Vouchers", "Wishlist", "Reviews"])
 settings_dict = {get_val(item, "Key"): get_val(item, "Value") for item in data_map["Settings"] if get_val(item, "Key")}
