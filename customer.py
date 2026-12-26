@@ -830,81 +830,104 @@ elif st.session_state.page == "account":
                             st.rerun()
 
 else:
-    st.markdown('<div class="nc-hero-card"><h1>🛍️ NcBazar MEGA SALE — UP TO 70% OFF!</h1><p>Free Delivery • Genuine Brands • Cash on Delivery & Instant Digital Payments</p></div>', unsafe_allow_html=True)
+    pad_l, main_body, pad_r = st.columns([0.3, 9.4, 0.3])
+    with main_body:
+        b_col, app_col = st.columns([4.2, 1.1])
+        with b_col:
+            st.markdown("""
+            <div style="background: linear-gradient(120deg, #6A0DAD 0%, #F85606 55%, #FF8C00 100%); color: white; padding: 34px 32px; border-radius: 6px; min-height: 235px;">
+                <span style="background:#FFFFFF; color:#F85606; font-weight:800; font-size:12px; padding:4px 10px; border-radius:3px;">NCBAZAR #1 MEGA SALE</span>
+                <h1 style="color:white; font-size:36px; font-weight:900; margin:12px 0 6px 0;">MEGA DEALS — UP TO 70% OFF</h1>
+                <p style="color:#FFF3EC; font-size:15px; margin-bottom:16px;">Free Delivery • Genuine Brands • Cash on Delivery & Instant Digital Payments</p>
+                <span style="background:#F85606; border:2px solid #FFFFFF; color:white; font-weight:700; padding:8px 20px; border-radius:20px; font-size:13px;">Shop Now ➔</span>
+            </div>
+            """, unsafe_allow_html=True)
+        with app_col:
+            st.markdown("""
+            <div style="background: linear-gradient(180deg, #FFF0E8 0%, #FFFFFF 100%); border: 1px solid #FFD6C2; border-radius: 6px; padding: 12px; min-height: 235px; text-align: center;">
+                <div style="font-weight:700; color:#424242; font-size:13px; margin-bottom:6px;">🛍️ Download the App</div>
+                <div style="background:#F85606; color:white; border-radius:6px; padding:8px; font-size:11px; margin-bottom:8px;">
+                    <b>⭐ 4.8 Rated</b><br>🚚 Free Delivery • ⏳ Limited Time
+                </div>
+                <div style="font-size:11px; color:#212121; font-weight:600;">📲 App Store & Google Play</div>
+                <div style="font-size:10px; color:#757575; margin-top:4px;">Download the App Now!</div>
+            </div>
+            """, unsafe_allow_html=True)
 
-    q_cols = st.columns(5)
-    quick_items = [
-        ("💎 Earn Gems", "All"), ("🛍️ Buy Any 3", "Fashion"), ("💄 Beauty Station", "Beauty & Health"),
-        ("🏬 NcBazarMall", "Electronics"), ("🚚 Free Delivery", "All")
-    ]
-    for idx, (label, cat_target) in enumerate(quick_items):
-        with q_cols[idx]:
-            if st.button(label, key=f"q_btn_{idx}", use_container_width=True):
-                st.session_state.selected_cat = cat_target
-                st.rerun()
+        st.write("")
+        q_cols = st.columns(5)
+        quick_items = [
+            ("💎 Earn Gems", "All"), ("🛍️ Buy Any 3", "Fashion"), ("💄 Beauty Station", "Beauty & Health"),
+            ("🏬 NcBazarMall", "Electronics"), ("🚚 Free Delivery", "All")
+        ]
+        for idx, (label, cat_target) in enumerate(quick_items):
+            with q_cols[idx]:
+                if st.button(label, key=f"q_btn_{idx}", use_container_width=True):
+                    st.session_state.selected_cat = cat_target
+                    st.rerun()
 
-    c_filter, c_sort = st.columns([4, 1.5])
-    with c_filter:
-        selected_category = st.radio("Category", ["All", "Electronics", "Fashion", "Home & Living", "Gadgets", "Accessories", "Beauty & Health"], horizontal=True, label_visibility="collapsed")
-    with c_sort:
-        sort_by = st.selectbox("Sort By:", ["Recommended", "Price: Low to High", "Price: High to Low"])
+        c_filter, c_sort = st.columns([4, 1.5])
+        with c_filter:
+            selected_category = st.radio("Category", ["All", "Electronics", "Fashion", "Home & Living", "Gadgets", "Accessories", "Beauty & Health"], horizontal=True, label_visibility="collapsed")
+        with c_sort:
+            sort_by = st.selectbox("Sort By:", ["Recommended", "Price: Low to High", "Price: High to Low"])
 
-    filtered_products = [
-        p for p in products
-        if (selected_category == "All" or p.get("Category") == selected_category)
-        and (search_q.lower() in str(p.get("Name", "")).lower())
-    ]
+        filtered_products = [
+            p for p in products
+            if (selected_category == "All" or p.get("Category") == selected_category)
+            and (search_q.lower() in str(p.get("Name", "")).lower())
+        ]
 
-    if sort_by == "Price: Low to High":
-        filtered_products.sort(key=lambda x: float(x.get("Price", 0)))
-    elif sort_by == "Price: High to Low":
-        filtered_products.sort(key=lambda x: float(x.get("Price", 0)), reverse=True)
+        if sort_by == "Price: Low to High":
+            filtered_products.sort(key=lambda x: float(x.get("Price", 0)))
+        elif sort_by == "Price: High to Low":
+            filtered_products.sort(key=lambda x: float(x.get("Price", 0)), reverse=True)
 
-    st.markdown('<div class="nc-category-banner">🔥 JUST FOR YOU — FLASH DEALS & TOP PICKS</div>', unsafe_allow_html=True)
+        st.markdown('<div class="nc-category-banner">🔥 JUST FOR YOU — FLASH DEALS & TOP PICKS</div>', unsafe_allow_html=True)
 
-    if len(filtered_products) == 0:
-        st.info("🛍️ Products are being added to NcBazar. Check back shortly!")
-    else:
-        cols = st.columns(4)
-        for index, product in enumerate(filtered_products):
-            with cols[index % 4]:
-                with st.container(border=True):
-                    img_src = str(product.get("Image", ""))
-                    if img_src.startswith("data:image") or img_src.startswith("http"):
-                        st.image(img_src, use_container_width=True)
-                    else:
-                        st.write("🖼️ No Image")
+        if len(filtered_products) == 0:
+            st.info("🛍️ Products are being added to NcBazar. Check back shortly!")
+        else:
+            cols = st.columns(4)
+            for index, product in enumerate(filtered_products):
+                with cols[index % 4]:
+                    with st.container(border=True):
+                        img_src = str(product.get("Image", ""))
+                        if img_src.startswith("data:image") or img_src.startswith("http"):
+                            st.image(img_src, use_container_width=True)
+                        else:
+                            st.write("🖼️ No Image")
 
-                    st.markdown("<span class='nc-free-ship'>FREE DELIVERY</span>", unsafe_allow_html=True)
-                    st.markdown(f"**{product.get('Name')}**")
+                        st.markdown("<span class='nc-free-ship'>FREE DELIVERY</span>", unsafe_allow_html=True)
+                        st.markdown(f"**{product.get('Name')}**")
 
-                    old_p = float(product.get("OldPrice", 0))
-                    new_p = float(product.get("Price", 0))
-                    st.markdown(f"<div class='nc-price-orange'>{CURRENCY} {new_p:,.0f}</div>", unsafe_allow_html=True)
-                    if old_p > new_p:
-                        disc = int(((old_p - new_p) / old_p) * 100)
-                        st.markdown(f"<span class='nc-old-price'>{CURRENCY} {old_p:,.0f}</span> <span class='nc-disc-text'>-{disc}%</span>", unsafe_allow_html=True)
+                        old_p = float(product.get("OldPrice", 0))
+                        new_p = float(product.get("Price", 0))
+                        st.markdown(f"<div class='nc-price-orange'>{CURRENCY} {new_p:,.0f}</div>", unsafe_allow_html=True)
+                        if old_p > new_p:
+                            disc = int(((old_p - new_p) / old_p) * 100)
+                            st.markdown(f"<span class='nc-old-price'>{CURRENCY} {old_p:,.0f}</span> <span class='nc-disc-text'>-{disc}%</span>", unsafe_allow_html=True)
 
-                    st.markdown("<span class='nc-star-row'>★★★★★</span> <span class='nc-star-count'>(Verified)</span>", unsafe_allow_html=True)
-                    st.write("")
+                        st.markdown("<span class='nc-star-row'>★★★★★</span> <span class='nc-star-count'>(Verified)</span>", unsafe_allow_html=True)
+                        st.write("")
 
-                    pid = str(product.get("ID"))
-                    avail_stock = int(float(product.get("Stock", 0)))
-                    if avail_stock <= 0:
-                        st.button("🚫 Out of Stock", disabled=True, key=f"h_oos_{pid}", use_container_width=True)
-                    else:
-                        b1, b2 = st.columns(2)
-                        with b1:
-                            if st.button("Buy Now", type="secondary", key=f"h_buy_{pid}", use_container_width=True):
-                                st.session_state.selected_pid = pid
-                                go_to("product_detail")
-                        with b2:
-                            if st.button("🛒 Cart", type="primary", key=f"h_cart_{pid}", use_container_width=True):
-                                if not st.session_state.cust_user:
-                                    open_auth_modal("login")
-                                else:
-                                    st.session_state.cart[pid] = min(avail_stock, st.session_state.cart.get(pid, 0) + 1)
-                                    st.rerun()
+                        pid = str(product.get("ID"))
+                        avail_stock = int(float(product.get("Stock", 0)))
+                        if avail_stock <= 0:
+                            st.button("🚫 Out of Stock", disabled=True, key=f"h_oos_{pid}", use_container_width=True)
+                        else:
+                            b1, b2 = st.columns(2)
+                            with b1:
+                                if st.button("Buy Now", type="secondary", key=f"h_buy_{pid}", use_container_width=True):
+                                    st.session_state.selected_pid = pid
+                                    go_to("product_detail")
+                            with b2:
+                                if st.button("🛒 Cart", type="primary", key=f"h_cart_{pid}", use_container_width=True):
+                                    if not st.session_state.cust_user:
+                                        open_auth_modal("login")
+                                    else:
+                                        st.session_state.cart[pid] = min(avail_stock, st.session_state.cart.get(pid, 0) + 1)
+                                        st.rerun()
 
 st.divider()
 st.caption("© 2026 NcBazar Official — Customer Care | Help Center | Returns & Refunds | Terms & Conditions | Privacy Policy")

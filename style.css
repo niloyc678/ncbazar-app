@@ -7,56 +7,78 @@
 .block-container {
     padding-top: 0rem !important;
     padding-bottom: 1.5rem !important;
-    padding-left: 1rem !important;
-    padding-right: 1rem !important;
+    padding-left: 0rem !important;
+    padding-right: 0rem !important;
     max-width: 100% !important;
 }
 
-body, .stApp {
-    background-color: #F5F5F5 !important;
-    font-family: 'Roboto', 'Helvetica Neue', Arial, sans-serif !important;
+/* Remove vertical gap between Top Utility Bar & Main Orange Header */
+div[data-testid="stVerticalBlock"] > div:has(.nc-util-marker),
+div[data-testid="stVerticalBlock"] > div:has(.nc-main-header-marker) {
+    display: none !important;
 }
-
-/* Daraz Top Utility Bar (Uniform Size Single Line) */
 div[data-testid="stVerticalBlock"] > div:has(.nc-util-marker) + div {
     background-color: #F85606 !important;
-    padding: 2px 24px !important;
-    border-radius: 0 !important;
+    padding: 4px 48px 0px 48px !important;
+    margin-bottom: -16px !important;
 }
 div[data-testid="stVerticalBlock"] > div:has(.nc-util-marker) + div button,
 div[data-testid="stVerticalBlock"] > div:has(.nc-util-marker) + div a {
     background: transparent !important;
     border: none !important;
     color: #FFFFFF !important;
-    font-size: 11.5px !important;
+    font-size: 11px !important;
     font-weight: 500 !important;
     letter-spacing: 0.3px !important;
-    padding: 3px 6px !important;
-    min-height: 24px !important;
-    height: 24px !important;
+    padding: 2px 6px !important;
+    min-height: 22px !important;
+    height: 22px !important;
     box-shadow: none !important;
-    text-transform: uppercase !important;
-}
-div[data-testid="stVerticalBlock"] > div:has(.nc-util-marker) + div button:hover,
-div[data-testid="stVerticalBlock"] > div:has(.nc-util-marker) + div a:hover {
-    color: #FFE0D1 !important;
-    text-decoration: underline !important;
 }
 
-/* Daraz Main Orange Header Row (Logo + White Search + Cart) */
+/* Seamless Daraz Main Header Row */
 div[data-testid="stVerticalBlock"] > div:has(.nc-main-header-marker) + div {
-    background: linear-gradient(90deg, #F85606 0%, #FF6A1A 100%) !important;
-    padding: 12px 24px 16px 24px !important;
-    margin-bottom: 10px !important;
-    box-shadow: 0 2px 6px rgba(248, 86, 6, 0.25) !important;
+    background-color: #F85606 !important;
+    padding: 12px 48px 18px 48px !important;
+    margin-top: 0px !important;
+    margin-bottom: 12px !important;
 }
+/* Big White Daraz-style Brand Logo */
+div[data-testid="stVerticalBlock"] > div:has(.nc-main-header-marker) + div > div:nth-child(1) button {
+    background: transparent !important;
+    border: none !important;
+    color: #FFFFFF !important;
+    font-size: 28px !important;
+    font-weight: 800 !important;
+    text-align: left !important;
+    padding: 0 !important;
+    box-shadow: none !important;
+}
+/* White Search Input */
 div[data-testid="stVerticalBlock"] > div:has(.nc-main-header-marker) + div input {
     background-color: #FFFFFF !important;
     color: #212121 !important;
-    border-radius: 4px !important;
-    height: 42px !important;
+    border-radius: 2px 0 0 2px !important;
+    height: 44px !important;
     border: none !important;
-    padding-left: 14px !important;
+    padding-left: 16px !important;
+}
+/* Light Peach Search Icon Button (#FFE1D2 like Daraz) */
+div[data-testid="stVerticalBlock"] > div:has(.nc-main-header-marker) + div > div:nth-child(3) button {
+    background-color: #FFE1D2 !important;
+    border: none !important;
+    color: #F85606 !important;
+    height: 44px !important;
+    border-radius: 0 2px 2px 0 !important;
+    font-size: 18px !important;
+}
+/* Clean White Cart Icon */
+div[data-testid="stVerticalBlock"] > div:has(.nc-main-header-marker) + div > div:nth-child(4) button {
+    background: transparent !important;
+    border: none !important;
+    color: #FFFFFF !important;
+    font-size: 22px !important;
+    box-shadow: none !important;
 }
 
 /* Primary Buttons = Daraz Orange (#F85606) */
