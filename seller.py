@@ -14,18 +14,30 @@ st.set_page_config(page_title="NcBazar Seller Center - Shop Portal", page_icon="
 # 2. Google Apps Script URL (links.py theke asche)
 API_URL = links.sheetsLink
 
-# 3. Shared Daraz CSS load kora
+# 3. Safe CSS Load + Guaranteed Header Banner Style
 try:
     with open("style.css") as f:
         st.markdown(f"<style>{f.read()}</style>", unsafe_allow_html=True)
 except FileNotFoundError:
     pass
 
-# Google Sheet theke data anar function
-@st.cache_data(ttl=60, show_spinner=False)
+st.markdown("""
+<style>
+.nc-header-box {
+    background: linear-gradient(90deg, #F85606 0%, #FF7833 100%);
+    padding: 16px 22px;
+    border-radius: 10px;
+    margin-bottom: 12px;
+    box-shadow: 0 3px 10px rgba(248, 86, 6, 0.2);
+}
+</style>
+""", unsafe_allow_html=True)
+
+# Google Sheet theke data anar function (Timeout 30s kora hoyeche jate boro image thakleo load hoy)
+@st.cache_data(ttl=20, show_spinner=False)
 def fetch_sheet(sheet_name):
     try:
-        res = requests.get(f"{API_URL}?sheet={sheet_name}", timeout=10)
+        res = requests.get(f"{API_URL}?sheet={sheet_name}", timeout=30)
         if res.status_code == 200:
             data = res.json()
             if isinstance(data, list):
@@ -34,20 +46,25 @@ def fetch_sheet(sheet_name):
         pass
     return []
 
-# Shob sheet ekshathe fast load korar function
 def fetch_all_parallel(sheet_list):
     with ThreadPoolExecutor(max_workers=len(sheet_list)) as executor:
         results = list(executor.map(fetch_sheet, sheet_list))
     return dict(zip(sheet_list, results))
 
-# Google Sheet-e data pathano/update korar function
 def post_live_data(payload):
     try:
-        res = requests.post(API_URL, data=json.dumps(payload), timeout=10)
+        res = requests.post(API_URL, data=json.dumps(payload), timeout=15)
         st.cache_data.clear()
         return res.status_code == 200
     except Exception:
         return False
+
+# Jekono column case/space thakleo value ber korar smart helper
+def get_val(row_dict, target_key, default=""):
+    for k, v in row_dict.items():
+        if str(k).strip().lower() == target_key.lower():
+            return str(v).strip()
+    return default
 
 # Product image choto kore Base64 banano
 def process_uploaded_image(uploaded_file):
@@ -86,21 +103,21 @@ if not st.session_state.seller_user:
                         found = next(
                             (
                                 u for u in users
-                                if str(u.get("Username", "")).strip() == clean_u
-                                and str(u.get("Password", "")).strip() == clean_p
-                                and str(u.get("Role", "")).strip() == "Seller"
+                                if get_val(u, "Username") == clean_u
+                                and get_val(u, "Password") == clean_p
+                                and get_val(u, "Role").lower() == "seller"
                             ),
                             None
                         )
                         if found:
-                            u_status = str(found.get("Status", "")).strip()
-                            if u_status == "Active":
-                                st.session_state.seller_user = str(found.get("Username", "")).strip()
-                                st.session_state.seller_shop = str(found.get("ShopName", "")).strip()
+                            u_status = get_val(found, "Status").lower()
+                            if u_status == "active":
+                                st.session_state.seller_user = get_val(found, "Username")
+                                st.session_state.seller_shop = get_val(found, "ShopName")
                                 st.query_params["s_user"] = st.session_state.seller_user
                                 st.query_params["s_shop"] = st.session_state.seller_shop
                                 st.rerun()
-                            elif u_status == "Pending":
+                            elif u_status == "pending":
                                 st.warning("⏳ **Verification Pending:** Admin verification takes **3 to 4 hours**.")
                             else:
                                 st.error("🚫 Your seller account is Blocked.")
@@ -119,20 +136,22 @@ if not st.session_state.seller_user:
                         else:
                             st.cache_data.clear()
                             users = fetch_sheet("Users")
-                            if any(str(u.get("Username", "")).strip() == reg_user.strip() for u in users):
+                            if any(get_val(u, "Username") == reg_user.strip() for u in users):
                                 st.error("❌ Username already taken!")
                             else:
                                 if post_live_data({"sheet": "Users", "action": "add", "row": [reg_user.strip(), reg_pass.strip(), "Seller", reg_shop.strip(), "Pending"]}):
                                     st.success("🎉 **Registration Submitted!** Please wait **3 to 4 hours** for Admin approval.")
     st.stop()
 
-# 6. Fast Parallel Load
-data_map = fetch_all_parallel(["Settings", "Products", "Orders"])
-settings_dict = {str(item["Key"]): str(item["Value"]) for item in data_map["Settings"] if "Key" in item}
+# 6. Fast Parallel Load (With Spinner)
+with st.spinner("⏳ Loading your shop products & orders..."):
+    data_map = fetch_all_parallel(["Settings", "Products", "Orders"])
+
+settings_dict = {get_val(item, "Key"): get_val(item, "Value") for item in data_map["Settings"] if get_val(item, "Key")}
 curr = settings_dict.get("currency", "Rs.")
 
-my_products = [p for p in data_map["Products"] if str(p.get("Seller", "")).strip() == st.session_state.seller_user]
-my_orders = [o for o in data_map["Orders"] if str(o.get("Seller", "")).strip() == st.session_state.seller_user]
+my_products = [p for p in data_map["Products"] if get_val(p, "Seller") == st.session_state.seller_user]
+my_orders = [o for o in data_map["Orders"] if get_val(o, "Seller") == st.session_state.seller_user]
 
 # 7. Seller Dashboard Header
 h1, h2, h3 = st.columns([4.8, 1.1, 1.1])
@@ -152,8 +171,8 @@ with h3:
         st.rerun()
 
 # 8. Order Alerts
-confirmed_orders = [o for o in my_orders if str(o.get("Status", "")).strip() == "Confirmed"]
-cod_pending_orders = [o for o in my_orders if str(o.get("Status", "")).strip() == "Pending"]
+confirmed_orders = [o for o in my_orders if get_val(o, "Status").lower() == "confirmed"]
+cod_pending_orders = [o for o in my_orders if get_val(o, "Status").lower() == "pending"]
 if len(confirmed_orders) > 0:
     st.success(f"🔔 **NEW CONFIRMED ORDER:** {len(confirmed_orders)} Confirmed Order(s) ready for packing!")
 if len(cod_pending_orders) > 0:
@@ -186,7 +205,6 @@ with t1:
                 else:
                     prod_id = f"PRD-{datetime.now().strftime('%H%M%S')}"
                     encoded_img = process_uploaded_image(p_file)
-                    # Column Order: ProductID, Seller, Name, Category, OldPrice, Price, Stock, Desc, Image, Status, Badge
                     payload = {
                         "sheet": "Products",
                         "action": "add",
@@ -213,30 +231,30 @@ with t1:
 with t2:
     st.subheader(f"📦 Your Listed Products ({len(my_products)})")
     if len(my_products) == 0:
-        st.info("You haven't added any products yet.")
+        st.info("You haven't added any products yet (or click Sync Live to refresh).")
     else:
         for p in reversed(my_products):
             with st.container(border=True):
                 col_i, col_d, col_s = st.columns([1.2, 4, 1.8])
-                img_src = str(p.get("Image", ""))
+                img_src = get_val(p, "Image")
                 if img_src.startswith("data:image") or img_src.startswith("http"):
                     col_i.image(img_src, use_container_width=True)
                 else:
                     col_i.write("🖼️ No Image")
-                col_d.markdown(f"**{p.get('Name')}** ({p.get('Category')})")
-                col_d.write(f"Price: **{curr} {p.get('Price')}** (Old: ~~{curr} {p.get('OldPrice')}~~) | Stock: {p.get('Stock')}")
-                col_d.caption(p.get("Desc"))
+                col_d.markdown(f"**{get_val(p, 'Name')}** ({get_val(p, 'Category')})")
+                col_d.write(f"Price: **{curr} {get_val(p, 'Price')}** (Old: ~~{curr} {get_val(p, 'OldPrice')}~~) | Stock: {get_val(p, 'Stock')}")
+                col_d.caption(get_val(p, "Desc"))
                 
-                # Safe Status Check (Auto-reject bondho kora hoyeche)
-                status = str(p.get("Status", "Pending")).strip()
-                if status == "Approved":
+                # Smart Case-Insensitive Status Check
+                status = get_val(p, "Status").lower()
+                if status == "approved":
                     col_s.success("🟢 Live on Store")
-                elif status == "Pending" or status == "":
+                elif status == "pending" or status == "":
                     col_s.warning("🟡 Pending Check")
-                elif status == "Rejected":
+                elif status == "rejected":
                     col_s.error("🔴 Rejected")
                 else:
-                    col_s.info(f"ℹ️ {status}")
+                    col_s.info(f"ℹ️ {get_val(p, 'Status')}")
 
 with t3:
     st.subheader(f"🚚 Orders Received ({len(my_orders)})")
@@ -247,16 +265,16 @@ with t3:
             with st.container(border=True):
                 oc1, oc2, oc3 = st.columns([3, 3, 2])
                 with oc1:
-                    st.markdown(f"**Order ID:** `{o.get('OrderID')}`")
-                    st.write(f"👤 **{o.get('CustomerName')}**")
-                    st.write(f"📞 **{o.get('Phone')}** | 📍 {o.get('City')}, {o.get('Address')}")
+                    st.markdown(f"**Order ID:** `{get_val(o, 'OrderID')}`")
+                    st.write(f"👤 **{get_val(o, 'CustomerName')}**")
+                    st.write(f"📞 **{get_val(o, 'Phone')}** | 📍 {get_val(o, 'City')}, {get_val(o, 'Address')}")
                 with oc2:
-                    st.write(f"🛍️ **Items:** {o.get('Items')}")
-                    st.write(f"💰 **Total:** {curr} {o.get('Total')}")
-                    st.caption(f"💳 Payment: {o.get('Payment')} | 🕒 {o.get('Time')}")
+                    st.write(f"🛍️ **Items:** {get_val(o, 'Items')}")
+                    st.write(f"💰 **Total:** {curr} {get_val(o, 'Total')}")
+                    st.caption(f"💳 Payment: {get_val(o, 'Payment')} | 🕒 {get_val(o, 'Time')}")
                 with oc3:
-                    cur_status = str(o.get("Status", "Pending")).strip()
-                    if cur_status == "Pending":
+                    cur_status = get_val(o, "Status", "Pending")
+                    if cur_status.lower() == "pending":
                         st.warning("🟡 COD: Needs Confirmation")
                         if st.button("✅ Confirm COD Order", type="primary", key=f"conf_{o['_rowIndex']}", use_container_width=True):
                             post_live_data({"sheet": "Orders", "action": "updateCell", "rowIndex": o["_rowIndex"], "colIndex": 9, "value": "Confirmed"})
@@ -264,7 +282,7 @@ with t3:
                         if st.button("❌ Cancel Order", key=f"canc_{o['_rowIndex']}", use_container_width=True):
                             post_live_data({"sheet": "Orders", "action": "updateCell", "rowIndex": o["_rowIndex"], "colIndex": 9, "value": "Cancelled"})
                             st.rerun()
-                    elif cur_status == "Confirmed":
+                    elif cur_status.lower() == "confirmed":
                         st.success("🟢 Order Confirmed!")
                         if st.button("🚚 Mark Out for Delivery", type="primary", key=f"ship_{o['_rowIndex']}", use_container_width=True):
                             post_live_data({"sheet": "Orders", "action": "updateCell", "rowIndex": o["_rowIndex"], "colIndex": 9, "value": "Out for Delivery"})
